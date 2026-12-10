@@ -490,6 +490,60 @@ def test_props_and_rugs():
     bm.free()
 
 
+def test_dungeon_kit():
+    """Checks the modular dungeon catalogue, geometry, material reuse and UVs."""
+    print("\n--- [TEST] Modular Dungeon Kit ---")
+    from blend_building_creator.generator.accessories.prop_registry import list_props
+    from blend_building_creator.generator.materials import (
+        MAT_INDEX_DUNGEON_BEAM,
+        MAT_INDEX_DUNGEON_FLOOR,
+        MAT_INDEX_DUNGEON_WALL,
+        MAT_INDEX_DRIFTWOOD,
+        MAT_INDEX_ROPE,
+    )
+
+    specs = list_props('DUNGEON')
+    expected = {
+        'DUNGEON_STAIR', 'DUNGEON_PILLAR', 'DUNGEON_WALL_PANEL',
+        'DUNGEON_PLATFORM', 'DUNGEON_WALKWAY', 'DUNGEON_FISH_RACK',
+        'DUNGEON_HARPOON_RACK',
+    }
+    assert {spec.key for spec in specs} == expected
+
+    settings = bpy.context.scene.fantasy_building_settings
+    settings.prop_category = 'DUNGEON'
+    assert settings.standalone_prop in expected
+
+    bm = bmesh.new()
+    try:
+        counts = {}
+        for index, spec in enumerate(specs):
+            before = len(bm.faces)
+            build_prop(bm, spec.key, x=index * 4.0)
+            counts[spec.key] = len(bm.faces) - before
+            assert counts[spec.key] > 0, f"{spec.key} generated no faces"
+
+        uv_layer = bm.loops.layers.uv.verify()
+        for face in bm.faces:
+            for loop in face.loops:
+                uv = loop[uv_layer].uv
+                assert math.isfinite(uv.x) and math.isfinite(uv.y)
+
+        materials = {face.material_index for face in bm.faces}
+        assert {
+            MAT_INDEX_DUNGEON_BEAM,
+            MAT_INDEX_DUNGEON_FLOOR,
+            MAT_INDEX_DUNGEON_WALL,
+            MAT_INDEX_DRIFTWOOD,
+            MAT_INDEX_ROPE,
+        }.issubset(materials)
+    finally:
+        bm.free()
+        settings.prop_category = 'ALL'
+
+    print(f"  [PASS] {len(specs)} Dungeon props generated with reused materials and valid UVs.")
+
+
 def test_representative_presets():
     """Tests a curated sample of representative presets (takes ~3 seconds, not hours!)."""
     print("\n--- [TEST] Representative Presets (Curated 5) ---")
@@ -638,7 +692,7 @@ def main():
         'zoning': [test_room_zoning_and_furnishing],
         'tenements': [test_tenement_layouts],
         'chimney': [test_chimneys_and_stoves],
-        'props': [test_props_and_rugs],
+        'props': [test_props_and_rugs, test_dungeon_kit],
         'presets': [test_representative_presets],
         'all': [
             test_registration,
@@ -650,6 +704,7 @@ def main():
             test_tenement_layouts,
             test_chimneys_and_stoves,
             test_props_and_rugs,
+            test_dungeon_kit,
             test_representative_presets,
         ],
         'render': [],

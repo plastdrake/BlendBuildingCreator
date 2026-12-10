@@ -11,6 +11,30 @@ from bpy.props import (
 
 _updating = False
 
+def standalone_prop_items(self, _context):
+    """Keep the standalone prop selector scoped to its selected category."""
+    from .generator.accessories.prop_registry import list_props
+
+    category = getattr(self, "prop_category", "ALL") if self else "ALL"
+    specs = list_props(category)
+    if category == "ALL":
+        chair = next((spec for spec in specs if spec.key == "CHAIR"), None)
+        if chair is not None:
+            specs.remove(chair)
+            specs.insert(0, chair)
+    return [
+        (spec.key, spec.label, spec.description)
+        for spec in specs
+    ]
+
+
+def on_prop_category_updated(self, _context):
+    """Select the first available prop when changing to a different catalogue."""
+    items = standalone_prop_items(self, None)
+    if items and self.standalone_prop not in {item[0] for item in items}:
+        self.standalone_prop = items[0][0]
+
+
 def on_property_updated(self, context):
     """Callback when any property is changed in the UI."""
     global _updating
@@ -2850,84 +2874,18 @@ class FantasyBuildingSettings(bpy.types.PropertyGroup):
             ('LIGHT', "Lighting", "Lanterns, chandeliers"),
             ('YARD', "Yard & Garden", "Barrels, crates, wells, planters"),
             ('SIGN', "Signs & Boards", "Hanging signs, notice boards, awnings"),
+            ('ARCANE', "Arcane & Magical", "Wizard furniture, rituals and magical props"),
             ('HAJFIN', "Hajfin Nautical", "Rope bridges, ship anchors, crow's nest masts"),
+            ('DUNGEON', "Dungeon", "Modular cave-dungeon stairs, stonework and walkways"),
         ],
         default='ALL',
+        update=on_prop_category_updated,
     )
 
     standalone_prop: EnumProperty(
         name="Prop",
         description="Individual furniture/prop piece to create (same builder as interior furnishing)",
-        items=[
-            ('ROPE_BRIDGE', "Rope Bridge", "Free-standing suspended rope bridge with plank walkway, handrails and pylons"),
-            ('SHIP_ANCHOR', "Ship Anchor", "Salvaged iron ship anchor with rope hawser and coil"),
-            ('CROWS_NEST', "Crow's Nest Mast", "Salvaged mainmast with crow's nest, yardarm, furled sail and ratlines"),
-            ('ROYAL_THRONE', "Royal Throne", "Carved royal throne chair on a stepped dais with heraldic crest and velvet cushion"),
-            ('BED', "Bed", "Timber bed with straw mattress + blanket"),
-            ('CHAIR', "Chair", "High-back tavern chair"),
-            ('INDOOR_TABLE', "Dining Table", "Rectangular indoor table"),
-            ('ROUND_TABLE', "Round Table", "Round pedestal table"),
-            ('SHELF', "Shelf", "Open goods shelf with jars + cloth"),
-            ('WARDROBE', "Wardrobe", "Double-door cupboard"),
-            ('CHEST', "Chest", "Low iron-strapped storage chest"),
-            ('DESK', "Desk", "Writing desk with drawers"),
-            ('COUNTER', "Bar Counter", "Tavern serving counter"),
-            ('HEARTH', "Hearth", "Stone fireplace with mantel"),
-            ('BOOKSHELF', "Bookshelf", "Tall shelf with book rows"),
-            ('BOOKSHELF_NEAT', "Bookshelf (Ordered)", "Ordered bookcase, even runs"),
-            ('BOOK_SINGLE', "Book (Single)", "One book, spine out"),
-            ('BOOK_PILE_SMALL', "Book Pile (Small)", "Small pile of flat books"),
-            ('BOOK_PILE_LARGE', "Book Pile (Large)", "Large pile of flat books"),
-            ('CAULDRON', "Stove Pot", "Lidded stove pot with top handle"),
-            ('KITCHEN_STOVE', "Kitchen Stove", "Cast-iron cookstove with burners and oven"),
-            ('CHANDELIER', "Chandelier", "Hanging candle-ring chandelier"),
-            ('RUG_CRIMSON', "Rug (Crimson Ornate)", "Ornate woven carpet with medallion and tassels"),
-            ('RUG_SAPPHIRE', "Rug (Sapphire Royal)", "Royal blue damask carpet with tassels"),
-            ('RUG_FOREST', "Rug (Forest Woven)", "Sage and terracotta woven geometric carpet with tassels"),
-            ('CARPET_RUNNER', "Unified Carpet Runner", "Continuous ceremonial textile fabric carpet runner"),
-            ('SCATTER_TABLEWARE', "Table Clutter", "Pewter tankards, ceramic plates, bottles, and candles"),
-            ('PEWTER_TANKARD', "Pewter Mug", "Hollow pewter tavern tankard with ear handle"),
-            ('SOFA', "Sofa (Damask)", "Luxurious 2-3 seater upholstered sofa with brocade damask cushions"),
-            ('ARMCHAIR', "Armchair", "Plush fireside armchair with damask cushions and rolled arms"),
-            ('BOTTLE', "Glass Bottle", "Slender glass wine/ale bottle with cork stopper"),
-            ('BOTTLE_CLUSTER', "Bottle Cluster", "Trio of wine, spirits, and potion bottles with corks"),
-            ('PUMPKIN', "Pumpkin", "Segmented orange pumpkin with green stem"),
-            ('FOODPREP_CLUTTER', "Foodprep Clutter", "Butcher cutting board, cleaver, bread, cheese, prep bowl"),
-            ('CLEAVER', "Meat Cleaver", "Forged butcher cleaver with wooden haft"),
-            ('MEAT', "Meat Cut", "Artist butcher cut"),
-            ('MEAT_SMALL', "Meat Cut (Small)", "Artist small butcher cut"),
-            ('POTTED_PLANT_SMALL', "Potted Plant (Small)", "Tabletop terracotta pot with lush green leaves"),
-            ('POTTED_PLANT_LARGE', "Potted Plant (Floor)", "Large ornamental urn with tall indoor ficus/shrub"),
-            ('POTTED_HERB', "Potted Herb Bowl", "Earthenware kitchen bowl with culinary herbs"),
-            ('FOLDED_CLOTH', "Folded Cloth Stack", "Neat stack of folded linens and kitchen towels"),
-            ('LOG_PILE', "Log Pile", "Stacked round timber logs"),
-            ('PLANK_PILE', "Plank Pile", "Stacked sawn planks"),
-            ('STONE_PILE', "Stone Block Stack", "Stacked cut-stone blocks"),
-            ('BARREL', "Barrel", "Staved ale barrel"),
-            ('CRATE', "Crate", "Braced shipping crate"),
-            ('SACK', "Grain Sack", "Tied burlap grain sack"),
-            ('CLAY_POT', "Clay Pot", "Earthenware storage jar with lid"),
-            ('STOOL', "Stool", "Three-legged taproom stool"),
-            ('BENCH', "Bench", "Heavy timber bench"),
-            ('PICNIC_TABLE', "Picnic Table", "A-frame tavern table + benches"),
-            ('POST_LANTERN', "Post Lantern", "Standing yard lantern post"),
-            ('HANGING_LANTERN', "Wall Lantern", "Bracket lantern"),
-            ('CHAIN_LANTERN', "Chain Lantern", "Ceiling-hung chain lantern"),
-            ('WELL', "Well", "Stone well with windlass and bucket"),
-            ('FLOWER_BOX', "Flower Box", "Soil-filled window planter"),
-            ('HANGING_SIGN', "Hanging Sign", "Bracket trade sign"),
-            ('NOTICE_BOARD', "Notice Board", "Roofed notice board"),
-            ('AWNING', "Cloth Awning", "Wall-mounted cloth awning"),
-            ('SPELLBOOK_PEDESTAL', "Spellbook Pedestal", "Ornate wizard lectern with open grimoire, glowing crystal, and candles"),
-            ('ARCANE_ORRERY', "Arcane Orrery", "Celestial armillary sphere with gimbaled rings and glowing mana orb"),
-            ('ALCHEMY_STATION', "Alchemy Station", "Wizard's distillation workstation with alembic, flasks, and mortar"),
-            ('SCRYING_POOL', "Scrying Pool", "Carved cut-stone divination basin with glowing magical water"),
-            ('ENCHANTING_TABLE', "Enchanting Table", "Arcane altar with levitating crystal focus, runic ring, and tome"),
-            ('MAGIC_CAULDRON', "Ritual Cauldron", "Large bubbling iron cauldron with glowing potion, tripod legs, and embers"),
-            ('GRAND_BOOKCASE', "Grand Arcane Bookcase", "Extra-tall 3.2m library bookcase with grimoires, scrolls, and ladder"),
-            ('ARCANE_CIRCLE', "Arcane Summoning Circle", "Floor runic sigil with concentric metallic rings, glowing core, and candles"),
-        ],
-        default='CHAIR',
+        items=standalone_prop_items,
     )
 
     standalone_prop_scale: FloatProperty(

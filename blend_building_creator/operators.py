@@ -467,6 +467,38 @@ class BUILDING_OT_export_selected_preset_fbx(bpy.types.Operator):
         return {'FINISHED'}
 
 
+class BUILDING_OT_export_prop_category_fbx(bpy.types.Operator):
+    """Export every standalone prop in the selected catalogue category."""
+    bl_idname = "building.export_prop_category_fbx"
+    bl_label = "Export Prop Category (FBX)"
+    bl_description = "Build and export each prop in the selected category to separate FBX files"
+    bl_options = {'REGISTER'}
+
+    def execute(self, context):
+        props = context.scene.fantasy_building_settings
+        category = props.prop_category
+        if category == 'ALL':
+            self.report({'ERROR'}, "Choose a specific prop category to export")
+            return {'CANCELLED'}
+        export_dir = bpy.path.abspath(props.export_directory).rstrip("/\\")
+        if not export_dir:
+            self.report({'ERROR'}, "Choose an export directory")
+            return {'CANCELLED'}
+        try:
+            os.makedirs(export_dir, exist_ok=True)
+            if not _launch_background_export(
+                    self, export_dir, "export_props", category=category):
+                return {'CANCELLED'}
+        except OSError as exc:
+            self.report({'ERROR'}, f"Could not create export directory: {exc}")
+            return {'CANCELLED'}
+        self.report(
+            {'INFO'},
+            f"Started {category.title()} prop FBX export: {export_dir}",
+        )
+        return {'FINISHED'}
+
+
 class BUILDING_OT_toggle_door(bpy.types.Operator):
     """Toggle the front entrance door between Closed and Open for walk-in exploration"""
     bl_idname = "building.toggle_door"

@@ -878,8 +878,8 @@ class VIEW3D_PT_fantasy_building_furnishing(bpy.types.Panel):
         # Filter the prop dropdown by category without breaking stored value.
         cat = props.prop_category
         try:
-            from .generator.accessories.prop_registry import list_props
-            items = [(s.key, s.label, s.description) for s in list_props(cat)]
+            from .properties import standalone_prop_items
+            items = standalone_prop_items(props, context)
             keys = {k for k, _, _ in items}
             if props.standalone_prop not in keys and items:
                 box2.label(text=f"{len(items)} props — pick one below:", icon='DOT')
@@ -894,3 +894,9 @@ class VIEW3D_PT_fantasy_building_furnishing(bpy.types.Panel):
         op.prop_scale = props.standalone_prop_scale
         op.prop_variant = props.standalone_prop_variant
         box2.operator("building.create_all_props", text="Create All Props (Test Grid)", icon='GRID')
+        if cat != 'ALL':
+            box2.operator(
+                "building.export_prop_category_fbx",
+                text=f"Export {cat.title()} Props (FBX)",
+                icon='EXPORT',
+            )

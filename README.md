@@ -56,6 +56,16 @@ The PowerShell window shows the current preset, completed count, file size,
 object count, and vertex count. It exports every valid preset and every tier
 using the same modifier, transform, and Edge smoothing FBX settings.
 
+### Modular cave-dungeon kit
+
+In **Interior Furnishing & Props**, choose the **Dungeon** category to create
+stone stair flights, octagonal pillars, framed masonry wall panels, flagstone
+platforms, rope-railed walkways, and Hajfin fish/harpoon racks. These standalone
+pieces use the add-on's dungeon stone and timber materials, with grain-aligned
+wood UVs and the existing per-face UV mapping for the stone and nautical props.
+Set the destination in **Exporting > Selected Scope > Export Directory**, then
+use **Export Dungeon Props (FBX)** to write one FBX per piece.
+
 These are Blender Python scripts and must be run by Blender; the regular Python
 interpreter does not provide Blender's `bpy` module. Do not run it with
 `python tools/generate_all_fbx.py`.

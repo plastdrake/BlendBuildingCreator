@@ -1,5 +1,7 @@
 """Background entry point for the complete FBX preset batch export."""
 
+import os
+
 import bpy
 
 from . import register
@@ -77,3 +79,58 @@ def export_selected(output_dir, category='ALL', family_id='ALL', tier='ALL',
         keep_buildings=keep_buildings,
     )
     print(f"Completed: {count} FBX files exported to {bpy.path.abspath(output_dir)}")
+
+
+def export_props(output_dir, category='DUNGEON'):
+    """Build and export each standalone prop in the selected catalogue category."""
+    if not hasattr(bpy.types.Scene, "fantasy_building_settings"):
+        register()
+
+    from .generator.accessories.prop_registry import list_props
+    from .generator.accessories.standalone import create_standalone_prop_mesh
+
+    output_dir = bpy.path.abspath(output_dir).rstrip("/\\")
+    if not output_dir:
+        raise ValueError("Choose an export directory")
+    os.makedirs(output_dir, exist_ok=True)
+    specs = list_props(category)
+    if not specs:
+        raise ValueError(f"No standalone props were found for category '{category}'")
+
+    context = bpy.context
+    props = context.scene.fantasy_building_settings
+    exported = 0
+    for spec in specs:
+        export_name = spec.key
+        filepath = os.path.join(output_dir, f"{export_name}.fbx")
+        mesh = bpy.data.meshes.new(f"{export_name}_Mesh")
+        obj = bpy.data.objects.new(export_name, mesh)
+        context.collection.objects.link(obj)
+        try:
+            create_standalone_prop_mesh(obj, props, spec.key)
+            obj["is_fantasy_prop"] = True
+            obj["prop_key"] = spec.key
+            bpy.ops.object.select_all(action='DESELECT')
+            obj.select_set(True)
+            context.view_layer.objects.active = obj
+            bpy.ops.export_scene.fbx(
+                filepath=filepath,
+                use_selection=True,
+                object_types={'MESH'},
+                use_mesh_modifiers=True,
+                bake_space_transform=True,
+                mesh_smooth_type='EDGE',
+                apply_unit_scale=True,
+            )
+            size_mb = os.path.getsize(filepath) / (1024 * 1024)
+            print(f"Exported {filepath} ({size_mb:.2f} MB)")
+            exported += 1
+        finally:
+            bpy.data.objects.remove(obj, do_unlink=True)
+            if mesh.users == 0:
+                bpy.data.meshes.remove(mesh)
+
+    print(
+        f"Completed: {exported} {category} prop FBX files exported to {output_dir}"
+    )
+    return exported
