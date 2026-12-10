@@ -560,6 +560,27 @@ def test_dungeon_kit():
         bm.free()
         settings.prop_category = 'ALL'
 
+    before = {obj.as_pointer() for obj in bpy.context.scene.objects}
+    try:
+        result = bpy.ops.building.create_all_props(
+            category='DUNGEON', columns=4, spacing=5.0)
+        assert 'FINISHED' in result
+        created = [
+            obj for obj in bpy.context.scene.objects
+            if obj.as_pointer() not in before
+        ]
+        assert {obj.get("prop_key") for obj in created} == expected
+    finally:
+        created = [
+            obj for obj in bpy.context.scene.objects
+            if obj.as_pointer() not in before
+        ]
+        for obj in created:
+            mesh = obj.data if obj.type == 'MESH' else None
+            bpy.data.objects.remove(obj, do_unlink=True)
+            if mesh is not None and mesh.users == 0:
+                bpy.data.meshes.remove(mesh)
+
     print(f"  [PASS] {len(specs)} Dungeon props generated with reused materials and valid UVs.")
 
 

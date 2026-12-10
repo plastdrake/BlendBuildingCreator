@@ -63,6 +63,7 @@ stone stair flights, octagonal pillars, framed masonry wall panels, flagstone
 platforms, rope-railed walkways, and Hajfin fish/harpoon racks. These standalone
 pieces use the add-on's dungeon stone and timber materials, with grain-aligned
 wood UVs and the existing per-face UV mapping for the stone and nautical props.
+Use **Testbake All Dungeon Props** to place the full set in a spaced test grid.
 Set the destination in **Exporting > Selected Scope > Export Directory**, then
 choose **Dungeon** in **Selected Scope > Category** and click **Export Selected
 Scope (FBX)** to write one FBX per piece. The prop catalogue also has an

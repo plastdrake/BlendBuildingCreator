@@ -720,12 +720,13 @@ class BUILDING_OT_create_prop(bpy.types.Operator):
 
 
 class BUILDING_OT_create_all_props(bpy.types.Operator):
-    """Create every catalogue prop at once, spread on a grid for quick testing"""
+    """Create props from a catalogue category, spread on a grid for testing"""
     bl_idname = "building.create_all_props"
     bl_label = "Create All Props"
-    bl_description = "Spawn one of every catalogue prop on a grid at the 3D cursor"
+    bl_description = "Spawn every prop in the selected category on a grid at the 3D cursor"
     bl_options = {'REGISTER', 'UNDO'}
 
+    category: bpy.props.StringProperty(name="Category", default="ALL")
     columns: bpy.props.IntProperty(name="Columns", default=7, min=1, max=14)
     spacing: bpy.props.FloatProperty(name="Spacing", default=3.0, min=1.5, max=6.0)
 
@@ -733,7 +734,10 @@ class BUILDING_OT_create_all_props(bpy.types.Operator):
         from .generator.accessories.prop_registry import list_props
         from .generator.accessories.standalone import create_standalone_prop_mesh
         sprops = context.scene.fantasy_building_settings
-        specs = list_props('ALL')
+        specs = list_props(self.category)
+        if not specs:
+            self.report({'ERROR'}, f"No props found for category '{self.category}'")
+            return {'CANCELLED'}
         cursor_loc = context.scene.cursor.location
         base = cursor_loc.copy() if cursor_loc.length > 0.05 else (0.0, 0.0, 0.0)
         try:
@@ -757,7 +761,11 @@ class BUILDING_OT_create_all_props(bpy.types.Operator):
             created.append(obj)
         if created:
             context.view_layer.objects.active = created[0]
-        self.report({'INFO'}, f"Created {len(created)} test props on a grid")
+        if self.category == 'ALL':
+            message = f"Created {len(created)} test props on a grid"
+        else:
+            message = f"Created {len(created)} {self.category.title()} test props on a grid"
+        self.report({'INFO'}, message)
         return {'FINISHED'}
 
 

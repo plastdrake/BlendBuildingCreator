@@ -894,6 +894,15 @@ class VIEW3D_PT_fantasy_building_furnishing(bpy.types.Panel):
         op.prop_scale = props.standalone_prop_scale
         op.prop_variant = props.standalone_prop_variant
         box2.operator("building.create_all_props", text="Create All Props (Test Grid)", icon='GRID')
+        if cat == 'DUNGEON':
+            test_grid = box2.operator(
+                "building.create_all_props",
+                text="Testbake All Dungeon Props",
+                icon='GRID',
+            )
+            test_grid.category = 'DUNGEON'
+            test_grid.columns = 4
+            test_grid.spacing = 5.0
         if cat != 'ALL':
             box2.operator(
                 "building.export_prop_category_fbx",
