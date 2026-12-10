@@ -497,15 +497,20 @@ def test_dungeon_kit():
     from blend_building_creator.generator.materials import (
         MAT_INDEX_BONE,
         MAT_INDEX_CANVAS,
+        MAT_INDEX_COAL,
         MAT_INDEX_CUT_STONE,
         MAT_INDEX_DUNGEON_BEAM,
         MAT_INDEX_DUNGEON_FLOOR,
         MAT_INDEX_DUNGEON_WALL,
         MAT_INDEX_DRIFTWOOD,
         MAT_INDEX_GOLD,
+        MAT_INDEX_IRON,
+        MAT_INDEX_LANTERN,
         MAT_INDEX_ROPE,
+        canonical_slot_index,
     )
 
+    assert canonical_slot_index('M_Coal') == MAT_INDEX_COAL
     specs = list_props('DUNGEON')
     expected = {
         'DUNGEON_STAIR', 'DUNGEON_PILLAR', 'DUNGEON_WALL_PANEL',
@@ -529,6 +534,18 @@ def test_dungeon_kit():
     assert {spec.key for spec in specs} == expected
 
     settings = bpy.context.scene.fantasy_building_settings
+    from blend_building_creator.generator.materials import setup_building_material_slots
+
+    coal_test_mesh = bpy.data.meshes.new("DungeonCoalSlotTest")
+    coal_test_obj = bpy.data.objects.new("DungeonCoalSlotTest", coal_test_mesh)
+    try:
+        setup_building_material_slots(coal_test_obj, settings)
+        assert len(coal_test_mesh.materials) > MAT_INDEX_COAL
+        assert coal_test_mesh.materials[MAT_INDEX_COAL].name == "M_Coal"
+    finally:
+        bpy.data.objects.remove(coal_test_obj, do_unlink=True)
+        bpy.data.meshes.remove(coal_test_mesh)
+
     from blend_building_creator.properties import (
         export_category_items,
         export_family_items,
@@ -555,6 +572,19 @@ def test_dungeon_kit():
     bm = bmesh.new()
     try:
         counts = {}
+
+        def assert_no_duplicate_faces(faces, prop_key):
+            signatures = set()
+            for face in faces:
+                signature = tuple(sorted(
+                    tuple(round(float(component), 6) for component in vert.co)
+                    for vert in face.verts
+                ))
+                assert signature not in signatures, (
+                    f"{prop_key} contains coincident duplicate faces"
+                )
+                signatures.add(signature)
+
         for index, spec in enumerate(specs):
             before = len(bm.faces)
             build_prop(bm, spec.key, x=index * 4.0)
@@ -565,6 +595,11 @@ def test_dungeon_kit():
                 assert MAT_INDEX_CUT_STONE not in {
                     face.material_index for face in new_faces
                 }, f"{spec.key} should rely on its textures, not chunky stone overlays"
+            if spec.key in {
+                'DUNGEON_WALL_PANEL', 'DUNGEON_HAJFIN_ARCH_WALL',
+                'DUNGEON_HAJFIN_WINDOW_WALL', 'DUNGEON_PLATFORM',
+            }:
+                assert_no_duplicate_faces(new_faces, spec.key)
             if spec.key in {
                 'DUNGEON_ARCHWAY', 'DUNGEON_DOORWAY',
                 'DUNGEON_HAJFIN_ARCH_WALL', 'DUNGEON_WHALE_RIB_ARCH',
@@ -587,6 +622,79 @@ def test_dungeon_kit():
                 ]
                 assert not blocking_faces, (
                     f"{spec.key} should leave its intended opening unobstructed"
+                )
+            if spec.key == 'DUNGEON_WALL_PANEL':
+                top_faces = [
+                    face for face in new_faces
+                    if face.normal.z > 0.99
+                    and abs(face.calc_center_median().z - 3.0) < 1e-5
+                ]
+                assert top_faces and all(
+                    face.material_index == MAT_INDEX_DUNGEON_WALL
+                    for face in top_faces
+                ), "Wall framing must not share the slab's coplanar top face"
+            if spec.key == 'DUNGEON_PLATFORM':
+                top_faces = [
+                    face for face in new_faces
+                    if face.normal.z > 0.99
+                    and abs(face.calc_center_median().z - 0.42) < 1e-5
+                ]
+                assert top_faces and all(
+                    face.material_index == MAT_INDEX_DUNGEON_FLOOR
+                    for face in top_faces
+                ), "The platform should have one floor-material top surface"
+            if spec.key == 'DUNGEON_BRAZIER':
+                materials = {face.material_index for face in new_faces}
+                assert MAT_INDEX_COAL in materials
+                assert MAT_INDEX_LANTERN not in materials, (
+                    "The brazier should not contain emissive flame geometry"
+                )
+            if spec.key == 'DUNGEON_HAJFIN_WINDOW_WALL':
+                iron_verts = [
+                    vert.co for face in new_faces
+                    if face.material_index == MAT_INDEX_IRON
+                    for vert in face.verts
+                ]
+                assert iron_verts
+                assert min(vert.z for vert in iron_verts) < 1.52
+                assert max(vert.z for vert in iron_verts) > 2.48
+                assert min(vert.y for vert in iron_verts) < -0.27, (
+                    "The iron grille should sit visibly in front of its timber trim"
+                )
+            if spec.key == 'DUNGEON_WHALE_RIB_ARCH':
+                assert MAT_INDEX_ROPE not in {
+                    face.material_index for face in new_faces
+                }, "The bone arch should not carry the confusing apex rope"
+                rib_verts = [
+                    vert.co for face in new_faces for vert in face.verts
+                ]
+                assert min(vert.x for vert in rib_verts) > index * 4.0 - 2.0
+                assert max(vert.x for vert in rib_verts) < index * 4.0 + 2.0
+            if spec.key == 'DUNGEON_CHAIN_COIL':
+                chain_verts = [
+                    vert.co for face in new_faces for vert in face.verts
+                ]
+                assert max(vert.x for vert in chain_verts) - min(
+                    vert.x for vert in chain_verts
+                ) > 1.3
+                assert max(vert.y for vert in chain_verts) - min(
+                    vert.y for vert in chain_verts
+                ) > 1.3, "The chain should form a coil, not a straight run"
+            if spec.key == 'DUNGEON_SHARK_JAW_TOTEM':
+                smooth_bone_faces = sum(
+                    face.smooth and face.material_index == MAT_INDEX_BONE
+                    for face in new_faces
+                )
+                assert smooth_bone_faces >= 400, (
+                    "The shark maw should use continuous curved jaw geometry"
+                )
+                wooden_verts = [
+                    vert.co for face in new_faces
+                    if face.material_index == MAT_INDEX_DRIFTWOOD
+                    for vert in face.verts
+                ]
+                assert max(vert.z for vert in wooden_verts) < 2.12, (
+                    "The totem post must not obstruct the open shark maw"
                 )
 
         uv_layer = bm.loops.layers.uv.verify()

@@ -136,6 +136,7 @@ MAT_INDEX_PAINTED_PLANKS = 56
 MAT_INDEX_PAINTED_PLANKS_BLUE = 57
 MAT_INDEX_SALVAGED_PLANKS = 58
 MAT_INDEX_COPPER = 59
+MAT_INDEX_COAL = 60
 
 
 # ---------------------------------------------------------------------------
@@ -1978,6 +1979,19 @@ def create_stylized_silver(name="M_Building_Silver", color=(0.88, 0.89, 0.92, 1.
     return mat
 
 
+def create_stylized_coal(name="M_Coal"):
+    """Matte charcoal material for brazier fuel, with no baked flame or glow."""
+    mat, tree = _new_mat(name)
+    out, bsdf = _out_bsdf(tree, loc_x=1000)
+    color = (0.055, 0.047, 0.039, 1.0)
+    _set_bsdf_input(bsdf, "Base Color", color)
+    _setup_pbr(tree, bsdf, out, roughness=0.92)
+    _set_bsdf_input(bsdf, "Roughness", 0.92)
+    mat.diffuse_color = color
+    mat.roughness = 0.92
+    return mat
+
+
 def create_stylized_clock_face(name="M_Building_Clock_Face", color=(0.95, 0.95, 0.92, 1.0),
                                glow=0.0):
     """Clean painted-white enamel clock dial.
@@ -3702,6 +3716,7 @@ def setup_building_material_slots(obj, props):
                                                                   paint_coverage=0.72))
     mat_salvaged_planks = (getattr(props, 'custom_salvaged_planks', None)
                            or create_stylized_salvaged_planks(f"{mat_prefix}Salvaged_Planks"))
+    mat_coal = create_stylized_coal()
 
     if is_hajfin:
         if not getattr(props, 'custom_timber_frame', None):
@@ -3785,6 +3800,8 @@ def setup_building_material_slots(obj, props):
         mat_painted_planks, # 56 MAT_INDEX_PAINTED_PLANKS
         mat_painted_planks_blue, # 57 MAT_INDEX_PAINTED_PLANKS_BLUE
         mat_salvaged_planks, # 58 MAT_INDEX_SALVAGED_PLANKS
+        mat_iron,            # 59 MAT_INDEX_COPPER placeholder; Hajfin replaces it
+        mat_coal,            # 60 MAT_INDEX_COAL
     ]
     obj.data.materials.clear()
     for m in required_mats:
@@ -3856,6 +3873,8 @@ CANONICAL_SLOT_NAMES = (
     "M_Building_Painted_Planks", # 56
     "M_Building_Painted_Planks_Blue", # 57
     "M_Building_Salvaged_Planks", # 58
+    "M_Building_Copper",        # 59
+    "M_Coal",                   # 60
 )
 
 

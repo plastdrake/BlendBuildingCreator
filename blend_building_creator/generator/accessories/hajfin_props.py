@@ -105,8 +105,7 @@ def _stamp_meshdata(bm, key, x=0.0, y=0.0, z=0.0, scale=1.0, yaw=0.0, pitch=0.0,
 
 def build_whale_rib_arch(bm, x, y, z_ground=0.0, ang=0.0, width=2.4, height=3.2):
     """
-    Curved whale rib archway. Two massive tapering ivory ribs meet at the apex,
-    anchored in rough reef stone plinths and bound at the peak with heavy hemp rope.
+    Curved whale rib archway with tapering ivory ribs and reef-stone plinths.
     """
     faces = []
     half_w = width * 0.5
@@ -175,6 +174,7 @@ def build_whale_rib_arch(bm, x, y, z_ground=0.0, ang=0.0, width=2.4, height=3.2)
                  (u_end, v_end), (u_end, v_start)),
             ):
                 loop[uv_layer].uv = Vector(uv)
+            faces.append(face)
 
     for endpoint, reverse in ((rings[0], True), (rings[-1], False)):
         cap = bm.faces.new(list(reversed(endpoint)) if reverse else list(endpoint))
@@ -182,21 +182,8 @@ def build_whale_rib_arch(bm, x, y, z_ground=0.0, ang=0.0, width=2.4, height=3.2)
         cap.tag = True
         for loop, vertex in zip(cap.loops, cap.verts):
             loop[uv_layer].uv = Vector((vertex.co.x * 0.5, vertex.co.y * 0.5))
+        faces.append(cap)
             
-    # 3. Heavy rope binding at the apex
-    faces += create_cylinder(
-        bm, radius=0.18, height=0.36, segments=12,
-        location=(0.0, 0.0, height - 0.08),
-        rotation=(0.0, math.pi * 0.5, 0.0),
-        mat_index=MAT_INDEX_ROPE
-    )
-    # Hanging rope cord ends
-    faces += create_cylinder(
-        bm, radius=0.04, height=0.45, segments=8,
-        location=(0.08, 0.0, height - 0.32),
-        mat_index=MAT_INDEX_ROPE
-    )
-
     transform_faces(faces, _place(x, y, z_ground, ang))
     return faces
 
@@ -207,8 +194,7 @@ def build_whale_rib_arch(bm, x, y, z_ground=0.0, ang=0.0, width=2.4, height=3.2)
 
 def build_shark_jaw_totem(bm, x, y, z_ground=0.0, ang=0.0, height=2.6):
     """
-    Towering crooked driftwood pole wrapped with rope, crowned with a massive
-    stylized shark jaw with jagged triangular ivory teeth.
+    Driftwood post crowned with an open, tooth-lined shark maw trophy.
     """
     faces = []
     
@@ -219,7 +205,9 @@ def build_shark_jaw_totem(bm, x, y, z_ground=0.0, ang=0.0, height=2.6):
         mat_index=MAT_INDEX_ROUGH_STONE, bevel_amount=0.05
     )
     
-    # 2. Crooked driftwood pole (2 segments slightly tilted)
+    jaw_cz = height - 0.30
+
+    # 2. Crooked driftwood pole, kept below the open mouth
     pole_h1 = 1.2
     faces += create_cylinder(
         bm, radius=0.13, height=pole_h1, segments=10,
@@ -227,7 +215,7 @@ def build_shark_jaw_totem(bm, x, y, z_ground=0.0, ang=0.0, height=2.6):
         rotation=(0.04, -0.06, 0.0),
         mat_index=MAT_INDEX_DRIFTWOOD
     )
-    pole_h2 = height - 1.2 - 0.25
+    pole_h2 = max(0.25, jaw_cz - 0.55 - pole_h1)
     faces += create_cylinder(
         bm, radius=0.11, height=pole_h2, segments=10,
         location=(-0.04, 0.03, 1.2 + pole_h2 * 0.5),
@@ -243,81 +231,101 @@ def build_shark_jaw_totem(bm, x, y, z_ground=0.0, ang=0.0, height=2.6):
             mat_index=MAT_INDEX_ROPE
         )
     
-    # 4. Mounted Gaping Shark Jaw at top
-    jaw_cz = height - 0.30
-    jaw_w = 0.70
-    jaw_h = 0.55
-    
-    # Upper jaw curve (horseshoe arch of bone segments)
-    n_pts = 7
-    jaw_pts = []
-    for i in range(n_pts):
-        th = math.pi * i / (n_pts - 1)
-        jx = math.cos(th) * jaw_w * 0.5
-        jz = math.sin(th) * jaw_h * 0.5
-        jaw_pts.append((jx, jz))
-        
-    for i in range(n_pts - 1):
-        p0 = jaw_pts[i]
-        p1 = jaw_pts[i + 1]
-        mx = (p0[0] + p1[0]) * 0.5
-        mz = (p0[1] + p1[1]) * 0.5 + jaw_cz
-        dx = p1[0] - p0[0]
-        dz = p1[1] - p0[1]
-        slen = math.sqrt(dx * dx + dz * dz)
-        ry = math.atan2(dx, dz)
-        faces += create_beveled_box(
-            bm, size=(0.10, 0.12, slen + 0.02),
-            location=(mx, -0.08, mz),
-            rotation=(0.0, ry, 0.0),
-            mat_index=MAT_INDEX_BONE, bevel_amount=0.015
-        )
-        
-        # Triangular shark teeth pointing inward along the jaw rim
-        tooth_dir = -1.0 if mx >= 0 else 1.0
-        faces += create_cone(
-            bm, radius1=0.035, radius2=0.002, height=0.08, segments=5,
-            location=(mx, -0.08, mz - 0.03),
-            rotation=(0.0, 0.0, 0.0),
-            mat_index=MAT_INDEX_BONE
-        )
-    
-    # Lower jaw curve
-    for i in range(n_pts - 1):
-        p0 = jaw_pts[i]
-        p1 = jaw_pts[i + 1]
-        mx = (p0[0] + p1[0]) * 0.5
-        mz = jaw_cz - (p0[1] + p1[1]) * 0.5
-        dx = p1[0] - p0[0]
-        dz = -(p1[1] - p0[1])
-        slen = math.sqrt(dx * dx + dz * dz)
-        ry = math.atan2(dx, dz)
-        faces += create_beveled_box(
-            bm, size=(0.09, 0.11, slen + 0.02),
-            location=(mx, -0.08, mz),
-            rotation=(0.0, ry, 0.0),
-            mat_index=MAT_INDEX_BONE, bevel_amount=0.015
-        )
-        # Upward pointing teeth
-        faces += create_cone(
-            bm, radius1=0.032, radius2=0.002, height=0.075, segments=5,
-            location=(mx, -0.08, mz + 0.03),
-            rotation=(math.pi, 0.0, 0.0),
-            mat_index=MAT_INDEX_BONE
-        )
-
-    # 5. Hanging bone vertebrae charm beneath the jaw
+    jaw_width = 1.12
+    jaw_y = -0.28
+    arc_segments = 24
+    section_segments = 10
+    uv_layer = bm.loops.layers.uv.verify()
+    support_top = jaw_cz - 0.27
+    support_bottom = min(1.65, support_top - 0.18)
+    support_height = support_top - support_bottom
     faces += create_cylinder(
-        bm, radius=0.02, height=0.35, segments=6,
-        location=(0.0, -0.08, jaw_cz - jaw_h * 0.5 - 0.20),
-        mat_index=MAT_INDEX_ROPE
+        bm, radius=0.075, height=support_height, segments=8,
+        location=(0.0, 0.03, (support_top + support_bottom) * 0.5),
+        mat_index=MAT_INDEX_DRIFTWOOD,
     )
-    for vz in (jaw_cz - jaw_h * 0.5 - 0.12, jaw_cz - jaw_h * 0.5 - 0.25, jaw_cz - jaw_h * 0.5 - 0.38):
-        faces += create_cylinder(
-            bm, radius=0.06, height=0.07, segments=8,
-            location=(0.0, -0.08, vz),
-            mat_index=MAT_INDEX_BONE
-        )
+
+    def _build_jaw_arc(height_at_angle, radius):
+        centers = []
+        for index in range(arc_segments + 1):
+            theta = math.pi * index / arc_segments
+            centers.append(Vector((
+                jaw_width * 0.5 * math.cos(theta),
+                jaw_y,
+                height_at_angle(theta),
+            )))
+
+        rings = []
+        for index, center in enumerate(centers):
+            if index == 0:
+                tangent = (centers[1] - center).normalized()
+            elif index == arc_segments:
+                tangent = (center - centers[index - 1]).normalized()
+            else:
+                tangent = (centers[index + 1] - centers[index - 1]).normalized()
+            side = tangent.cross(Vector((0.0, -1.0, 0.0))).normalized()
+            ring = []
+            for section in range(section_segments):
+                angle = math.tau * section / section_segments
+                ring.append(bm.verts.new(
+                    center
+                    + Vector((0.0, -1.0, 0.0)) * (radius * math.cos(angle))
+                    + side * (radius * math.sin(angle))
+                ))
+            rings.append(ring)
+
+        arc_faces = []
+        for index in range(arc_segments):
+            u0 = jaw_width * index / arc_segments
+            u1 = jaw_width * (index + 1) / arc_segments
+            for section in range(section_segments):
+                next_section = (section + 1) % section_segments
+                v0 = math.tau * section / section_segments * radius
+                v1 = math.tau * (section + 1) / section_segments * radius
+                face = bm.faces.new((
+                    rings[index][section],
+                    rings[index][next_section],
+                    rings[index + 1][next_section],
+                    rings[index + 1][section],
+                ))
+                face.material_index = MAT_INDEX_BONE
+                face.smooth = True
+                face.tag = True
+                for loop, uv in zip(
+                    face.loops,
+                    ((u0, v0), (u0, v1), (u1, v1), (u1, v0)),
+                ):
+                    loop[uv_layer].uv = Vector(uv)
+                arc_faces.append(face)
+
+        for ring in (rings[0], rings[-1]):
+            cap = bm.faces.new(ring)
+            cap.material_index = MAT_INDEX_BONE
+            cap.tag = True
+            for loop in cap.loops:
+                loop[uv_layer].uv = Vector((loop.vert.co.x, loop.vert.co.z))
+            arc_faces.append(cap)
+        return arc_faces
+
+    upper_z = lambda theta: jaw_cz + 0.06 + 0.34 * math.sin(theta)
+    lower_z = lambda theta: jaw_cz - 0.06 - 0.22 * math.sin(theta)
+    faces.extend(_build_jaw_arc(upper_z, 0.055))
+    faces.extend(_build_jaw_arc(lower_z, 0.050))
+
+    for index in range(7):
+        theta = math.pi * (index + 1) / 8.0
+        x_pos = jaw_width * 0.5 * math.cos(theta)
+        faces.extend(create_cone(
+            bm, radius1=0.05, radius2=0.002, height=0.17, segments=6,
+            location=(x_pos, jaw_y, upper_z(theta) - 0.06),
+            rotation=(math.pi, 0.0, 0.0),
+            mat_index=MAT_INDEX_BONE,
+        ))
+        faces.extend(create_cone(
+            bm, radius1=0.045, radius2=0.002, height=0.16, segments=6,
+            location=(x_pos, jaw_y, lower_z(theta) + 0.055),
+            mat_index=MAT_INDEX_BONE,
+        ))
 
     transform_faces(faces, _place(x, y, z_ground, ang))
     return faces

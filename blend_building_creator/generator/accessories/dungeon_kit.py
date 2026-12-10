@@ -2,19 +2,18 @@
 
 import math
 
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 from ..materials import (
     MAT_INDEX_BONE,
     MAT_INDEX_CANVAS,
+    MAT_INDEX_COAL,
     MAT_INDEX_DUNGEON_BEAM,
     MAT_INDEX_DUNGEON_FLOOR,
     MAT_INDEX_DUNGEON_WALL,
     MAT_INDEX_DRIFTWOOD,
     MAT_INDEX_GOLD,
     MAT_INDEX_IRON,
-    MAT_INDEX_LANTERN,
-    MAT_INDEX_ROPE,
 )
 from ..mesh_utils import (
     create_beveled_box,
@@ -34,10 +33,11 @@ def _box(bm, size, location, mat_index, bevel=0.015):
     )
 
 
-def _beam(bm, size, location, long_axis=0, rotation=(0.0, 0.0, 0.0)):
+def _beam(bm, size, location, long_axis=0, rotation=(0.0, 0.0, 0.0),
+          bevel_amount=0.018):
     return timber_box(
         bm, size=size, location=location, rotation=rotation,
-        mat_index=MAT_INDEX_DUNGEON_BEAM, bevel_amount=0.018,
+        mat_index=MAT_INDEX_DUNGEON_BEAM, bevel_amount=bevel_amount,
         long_axis=long_axis,
     )
 
@@ -54,21 +54,6 @@ def _oriented_iron_beam(bm, start, end, width):
         rotation=axis.to_track_quat('X', 'Z').to_euler(),
         mat_index=MAT_INDEX_IRON,
         bevel_amount=0.008,
-    )
-
-
-def _oriented_dungeon_beam(bm, start, end, width, mat_index=MAT_INDEX_DUNGEON_BEAM):
-    p0, p1 = Vector(start), Vector(end)
-    axis = p1 - p0
-    if axis.length < 1e-6:
-        return []
-    return create_beveled_box(
-        bm,
-        size=(axis.length, width, width),
-        location=(p0 + p1) * 0.5,
-        rotation=axis.to_track_quat('X', 'Z').to_euler(),
-        mat_index=mat_index,
-        bevel_amount=0.012,
     )
 
 
@@ -128,16 +113,21 @@ def build_dungeon_wall_panel(bm, x, y, z_ground=0.0, ang=0.0,
         (0.0, 0.0, height * 0.5), MAT_INDEX_DUNGEON_WALL, 0.018,
     ))
 
+    frame_depth = 0.10
+    frame_y = -thickness * 0.5 - frame_depth * 0.5 - 0.006
+    post_width = 0.14
+    post_height = height - 0.28
     for side in (-1.0, 1.0):
         faces.extend(_beam(
-            bm, (0.14, thickness + 0.06, height),
-            (side * (width * 0.5 - 0.07), 0.0, height * 0.5),
-            long_axis=2,
+            bm, (post_width, frame_depth, post_height),
+            (side * (width * 0.5 - post_width * 0.5), frame_y, height * 0.5),
+            long_axis=2, bevel_amount=0.006,
         ))
-    for z in (0.07, height - 0.07):
+    rail_width = width - post_width * 2.0
+    for z in (0.07, height - 0.08):
         faces.extend(_beam(
-            bm, (width, thickness + 0.06, 0.14),
-            (0.0, 0.0, z), long_axis=0,
+            bm, (rail_width, frame_depth, 0.14),
+            (0.0, frame_y, z), long_axis=0, bevel_amount=0.006,
         ))
 
     transform_faces(faces, _place(x, y, z_ground, ang))
@@ -157,44 +147,37 @@ def _wall_panel_rect(bm, x0, x1, z0, z1, thickness, y=0.0):
 def _add_hajfin_wall_frame(bm, width, height, thickness,
                             opening_width=None, bottom_open=False):
     faces = []
-    frame_y = -thickness * 0.5 - 0.045
-    frame_depth = 0.12
+    frame_depth = 0.09
+    frame_y = -thickness * 0.5 - frame_depth * 0.5 - 0.008
     post_width = 0.18
     x_edge = width * 0.5 - post_width * 0.5
+    post_height = height - 0.36
+    rail_width = width - post_width * 2.0
     for side in (-1.0, 1.0):
         faces.extend(_beam(
-            bm, (post_width, frame_depth, height),
-            (side * x_edge, frame_y, height * 0.5), long_axis=2,
+            bm, (post_width, frame_depth, post_height),
+            (side * x_edge, frame_y, height * 0.5),
+            long_axis=2, bevel_amount=0.006,
         ))
     faces.extend(_beam(
-        bm, (width, frame_depth, 0.18),
-        (0.0, frame_y, height - 0.09), long_axis=0,
+        bm, (rail_width, frame_depth, 0.18),
+        (0.0, frame_y, height - 0.10), long_axis=0, bevel_amount=0.006,
     ))
 
     if bottom_open and opening_width is not None:
-        side_span = (width - opening_width) * 0.5
+        side_span = width * 0.5 - post_width - opening_width * 0.5
         for side in (-1.0, 1.0):
             faces.extend(_beam(
                 bm, (side_span, frame_depth, 0.18),
                 (side * (opening_width * 0.5 + side_span * 0.5),
                  frame_y, 0.09),
-                long_axis=0,
+                long_axis=0, bevel_amount=0.006,
             ))
     else:
         faces.extend(_beam(
-            bm, (width, frame_depth, 0.18),
-            (0.0, frame_y, 0.09), long_axis=0,
+            bm, (rail_width, frame_depth, 0.18),
+            (0.0, frame_y, 0.09), long_axis=0, bevel_amount=0.006,
         ))
-
-    for side in (-1.0, 1.0):
-        post_x = side * x_edge
-        for z in (0.42, height - 0.42):
-            faces.extend(create_torus_ring(
-                bm, location=(post_x, frame_y, z),
-                major_radius=0.12, minor_radius=0.018,
-                major_segments=12, minor_segments=6,
-                mat_index=MAT_INDEX_ROPE,
-            ))
     return faces
 
 
@@ -219,13 +202,6 @@ def build_dungeon_hajfin_wall_panel(bm, x, y, z_ground=0.0, ang=0.0,
         ))
 
     faces.extend(_add_hajfin_wall_frame(bm, width, height, thickness))
-    for side in (-1.0, 1.0):
-        x0 = side * (width * 0.5 - 0.24)
-        x1 = x0 - side * min(0.72, width * 0.20)
-        faces.extend(_oriented_dungeon_beam(
-            bm, (x0, front_y, height - 0.25), (x1, front_y, height * 0.56),
-            0.12,
-        ))
     transform_faces(faces, _place(x, y, z_ground, ang))
     return faces
 
@@ -237,15 +213,15 @@ def build_dungeon_hajfin_arch_wall(bm, x, y, z_ground=0.0, ang=0.0,
     faces = []
     radius = opening_width * 0.5
     frame_thickness = 0.18
-    inner_apex = arch_height - frame_thickness
+    outer_radius = radius + frame_thickness
     faces.extend(_wall_panel_rect(
-        bm, -width * 0.5, -radius, 0.0, height, thickness,
+        bm, -width * 0.5, -outer_radius, 0.0, height, thickness,
     ))
     faces.extend(_wall_panel_rect(
-        bm, radius, width * 0.5, 0.0, height, thickness,
+        bm, outer_radius, width * 0.5, 0.0, height, thickness,
     ))
     faces.extend(_wall_panel_rect(
-        bm, -radius, radius, inner_apex, height, thickness,
+        bm, -radius, radius, arch_height, height, thickness,
     ))
     arch_faces, _ = _build_smooth_arch_frame(
         bm, opening_width, arch_height, frame_thickness,
@@ -256,13 +232,6 @@ def build_dungeon_hajfin_arch_wall(bm, x, y, z_ground=0.0, ang=0.0,
         bm, width, height, thickness,
         opening_width=opening_width, bottom_open=True,
     ))
-    for side in (-1.0, 1.0):
-        faces.extend(_oriented_dungeon_beam(
-            bm,
-            (side * (radius + 0.24), -thickness * 0.5 - 0.05, height - 0.28),
-            (side * (radius + 0.74), -thickness * 0.5 - 0.05, height - 0.68),
-            0.11,
-        ))
     transform_faces(faces, _place(x, y, z_ground, ang))
     return faces
 
@@ -273,7 +242,8 @@ def build_dungeon_hajfin_door_wall(bm, x, y, z_ground=0.0, ang=0.0,
     """Timber-framed driftwood wall segment with a full-height rectangular doorway."""
     faces = []
     radius = opening_width * 0.5
-    side_span = (width - opening_width) * 0.5
+    post_width = 0.18
+    side_span = width * 0.5 - post_width - radius
     faces.extend(_wall_panel_rect(
         bm, -width * 0.5, -radius, 0.0, height, thickness,
     ))
@@ -283,20 +253,22 @@ def build_dungeon_hajfin_door_wall(bm, x, y, z_ground=0.0, ang=0.0,
     faces.extend(_wall_panel_rect(
         bm, -radius, radius, opening_height, height, thickness,
     ))
-    frame_y = -thickness * 0.5 - 0.05
+    frame_depth = 0.09
+    frame_y = -thickness * 0.5 - frame_depth * 0.5 - 0.008
     for side in (-1.0, 1.0):
         faces.extend(_beam(
-            bm, (0.16, 0.14, opening_height),
-            (side * (radius + 0.02), frame_y, opening_height * 0.5),
+            bm, (0.16, frame_depth, opening_height - 0.18),
+            (side * (radius + 0.08), frame_y,
+             (opening_height + 0.18) * 0.5),
             long_axis=2,
         ))
         faces.extend(_beam(
-            bm, (side_span, 0.14, 0.18),
+            bm, (side_span, frame_depth, 0.18),
             (side * (radius + side_span * 0.5), frame_y, 0.09),
             long_axis=0,
         ))
     faces.extend(_beam(
-        bm, (opening_width + 0.22, 0.14, 0.18),
+        bm, (opening_width + 0.22, frame_depth, 0.18),
         (0.0, frame_y, opening_height + 0.09), long_axis=0,
     ))
     faces.extend(_add_hajfin_wall_frame(
@@ -329,28 +301,30 @@ def build_dungeon_hajfin_window_wall(bm, x, y, z_ground=0.0, ang=0.0,
         bm, -half_open_w, half_open_w, top_z, height, thickness,
     ))
 
-    frame_y = -thickness * 0.5 - 0.05
+    frame_depth = 0.09
+    frame_y = -thickness * 0.5 - frame_depth * 0.5 - 0.008
     frame_width = 0.12
     for side in (-1.0, 1.0):
         faces.extend(_beam(
-            bm, (frame_width, 0.14, opening_height + frame_width * 2.0),
+            bm, (frame_width, frame_depth, opening_height + frame_width * 2.0),
             (side * (half_open_w + frame_width * 0.5), frame_y, opening_z),
             long_axis=2,
         ))
     for z in (bottom_z - frame_width * 0.5, top_z + frame_width * 0.5):
         faces.extend(_beam(
-            bm, (opening_width + frame_width * 2.0, 0.14, frame_width),
+            bm, (opening_width, frame_depth, frame_width),
             (0.0, frame_y, z), long_axis=0,
         ))
 
+    bar_y = frame_y - frame_depth * 0.5 - 0.025
     for bar_x in (-opening_width * 0.25, opening_width * 0.25):
         faces.extend(_oriented_iron_beam(
-            bm, (bar_x, frame_y - 0.02, bottom_z + 0.05),
-            (bar_x, frame_y - 0.02, top_z - 0.05), 0.045,
+            bm, (bar_x, bar_y, bottom_z - 0.035),
+            (bar_x, bar_y, top_z + 0.035), 0.045,
         ))
     faces.extend(_oriented_iron_beam(
-        bm, (-half_open_w + 0.05, frame_y - 0.02, opening_z),
-        (half_open_w - 0.05, frame_y - 0.02, opening_z), 0.045,
+        bm, (-half_open_w - 0.035, bar_y + 0.035, opening_z),
+        (half_open_w + 0.035, bar_y + 0.035, opening_z), 0.045,
     ))
     faces.extend(_add_hajfin_wall_frame(bm, width, height, thickness))
     transform_faces(faces, _place(x, y, z_ground, ang))
@@ -359,25 +333,25 @@ def build_dungeon_hajfin_window_wall(bm, x, y, z_ground=0.0, ang=0.0,
 
 def build_dungeon_platform(bm, x, y, z_ground=0.0, ang=0.0,
                            width=2.4, depth=2.4, thickness=0.42):
-    """Single textured stone landing slab with a separate, uninterrupted floor face."""
+    """Single stone landing slab with a floor-material top face."""
     faces = []
-    faces.extend(_box(
+    slab_faces = _box(
         bm, (width, depth, thickness),
         (0.0, 0.0, thickness * 0.5), MAT_INDEX_DUNGEON_WALL, 0.018,
-    ))
-    faces.extend(_box(
-        bm, (width - 0.05, depth - 0.05, 0.06),
-        (0.0, 0.0, thickness - 0.02), MAT_INDEX_DUNGEON_FLOOR, 0.012,
-    ))
+    )
+    for face in slab_faces:
+        if face.normal.z > 0.99 and abs(face.calc_center_median().z - thickness) < 1e-5:
+            face.material_index = MAT_INDEX_DUNGEON_FLOOR
+    faces.extend(slab_faces)
 
     for side in (-1.0, 1.0):
         faces.extend(_beam(
             bm, (0.14, depth, 0.18),
-            (side * (width * 0.5 - 0.07), 0.0, -0.02), long_axis=1,
+            (side * (width * 0.5 - 0.06), 0.0, -0.02), long_axis=1,
         ))
         faces.extend(_beam(
             bm, (width, 0.14, 0.18),
-            (0.0, side * (depth * 0.5 - 0.07), -0.02), long_axis=0,
+            (0.0, side * (depth * 0.5 - 0.06), -0.02), long_axis=0,
         ))
     transform_faces(faces, _place(x, y, z_ground, ang))
     return faces
@@ -519,15 +493,6 @@ def _build_smooth_arch_frame(bm, opening_width, total_height, thickness,
             mat_index, smooth=True,
         ))
 
-    for index in (0, segments):
-        faces.append(_create_uv_face(
-            bm,
-            [inner_front[index], inner_back[index],
-             outer_back[index], outer_front[index]],
-            [(0.0, 0.0), (0.0, depth),
-             (thickness, depth), (thickness, 0.0)],
-            mat_index,
-        ))
     return faces, spring_z
 
 
@@ -567,8 +532,75 @@ def build_dungeon_doorway(bm, x, y, z_ground=0.0, ang=0.0,
     return faces
 
 
+def _build_brazier_bowl(bm, bowl_z, scale):
+    segments = 24
+    profile = (
+        (0.34, bowl_z - 0.15 * scale),
+        (0.50, bowl_z + 0.15 * scale),
+        (0.50, bowl_z + 0.18 * scale),
+        (0.42, bowl_z + 0.18 * scale),
+        (0.39, bowl_z + 0.12 * scale),
+        (0.25, bowl_z - 0.04 * scale),
+    )
+    rings = []
+    for radius, z in profile:
+        rings.append([
+            bm.verts.new((
+                radius * scale * math.cos(math.tau * index / segments),
+                radius * scale * math.sin(math.tau * index / segments),
+                z,
+            ))
+            for index in range(segments)
+        ])
+
+    uv_layer = bm.loops.layers.uv.verify()
+    faces = []
+    for profile_index in range(len(rings) - 1):
+        z0 = profile[profile_index][1]
+        z1 = profile[profile_index + 1][1]
+        for index in range(segments):
+            next_index = (index + 1) % segments
+            u0 = index / segments
+            u1 = (index + 1) / segments
+            face = bm.faces.new((
+                rings[profile_index][index],
+                rings[profile_index][next_index],
+                rings[profile_index + 1][next_index],
+                rings[profile_index + 1][index],
+            ))
+            face.material_index = MAT_INDEX_IRON
+            face.smooth = True
+            face.tag = True
+            for loop, uv in zip(
+                face.loops,
+                ((u0, z0), (u1, z0), (u1, z1), (u0, z1)),
+            ):
+                loop[uv_layer].uv = Vector(uv)
+            faces.append(face)
+
+    for index in range(segments):
+        next_index = (index + 1) % segments
+        face = bm.faces.new((
+            rings[-1][index], rings[0][index],
+            rings[0][next_index], rings[-1][next_index],
+        ))
+        face.material_index = MAT_INDEX_IRON
+        face.smooth = True
+        face.tag = True
+        faces.append(face)
+
+    floor = bm.faces.new(rings[-1])
+    floor.material_index = MAT_INDEX_IRON
+    floor.tag = True
+    for loop in floor.loops:
+        co = loop.vert.co
+        loop[uv_layer].uv = Vector((co.x * 0.5, co.y * 0.5))
+    faces.append(floor)
+    return faces
+
+
 def build_dungeon_brazier(bm, x, y, z_ground=0.0, ang=0.0, scale=1.0):
-    """Hajfin-style iron tripod brazier with a flared bowl and glowing coals."""
+    """Hajfin-style iron tripod brazier with a hollow bowl and coal fuel only."""
     faces = []
     bowl_z = 0.78 * scale
     for index in range(3):
@@ -581,34 +613,30 @@ def build_dungeon_brazier(bm, x, y, z_ground=0.0, ang=0.0, scale=1.0):
             (outer[0], outer[1], 0.03 * scale), MAT_INDEX_DUNGEON_BEAM, 0.012,
         ))
 
-    faces.extend(create_cone(
-        bm, radius1=0.34 * scale, radius2=0.50 * scale,
-        height=0.30 * scale, segments=12,
-        location=(0.0, 0.0, bowl_z), mat_index=MAT_INDEX_IRON,
-    ))
-    faces.extend(create_torus_ring(
-        bm, location=(0.0, 0.0, bowl_z + 0.13 * scale),
-        major_radius=0.48 * scale, minor_radius=0.035 * scale,
-        major_segments=16, minor_segments=6, mat_index=MAT_INDEX_IRON,
-    ))
+    faces.extend(_build_brazier_bowl(bm, bowl_z, scale))
     faces.extend(create_cylinder(
-        bm, radius=0.39 * scale, height=0.055 * scale,
-        segments=12, location=(0.0, 0.0, bowl_z + 0.15 * scale),
-        mat_index=MAT_INDEX_LANTERN,
+        bm, radius=0.23 * scale, height=0.035 * scale,
+        segments=12, location=(0.0, 0.0, bowl_z - 0.0225 * scale),
+        mat_index=MAT_INDEX_COAL,
     ))
-    for index in range(7):
-        angle = index * math.tau / 7.0
-        radius = (0.08 + 0.16 * (index % 2)) * scale
-        faces.extend(create_cone(
-            bm, radius1=0.075 * scale, radius2=0.006 * scale,
-            height=(0.20 + 0.05 * (index % 3)) * scale,
-            segments=6,
-            location=(
-                radius * math.cos(angle),
-                radius * math.sin(angle),
-                bowl_z + 0.29 * scale,
-            ),
-            mat_index=MAT_INDEX_LANTERN,
+    coal_chunks = (
+        (-0.12, -0.07, 0.02, 0.075, 0.055),
+        (-0.02, -0.13, 0.025, 0.070, 0.060),
+        (0.10, -0.08, 0.02, 0.080, 0.050),
+        (-0.10, 0.04, 0.025, 0.065, 0.055),
+        (0.02, 0.00, 0.045, 0.080, 0.060),
+        (0.13, 0.05, 0.02, 0.060, 0.055),
+        (-0.01, 0.12, 0.025, 0.075, 0.050),
+    )
+    for chunk_x, chunk_y, chunk_z, chunk_xs, chunk_ys in coal_chunks:
+        faces.extend(create_beveled_box(
+            bm,
+            size=(chunk_xs * scale, chunk_ys * scale, 0.045 * scale),
+            location=(chunk_x * scale, chunk_y * scale,
+                     bowl_z + chunk_z * scale),
+            rotation=(0.0, 0.0, (chunk_x - chunk_y) * 2.0),
+            mat_index=MAT_INDEX_COAL,
+            bevel_amount=0.012 * scale,
         ))
     transform_faces(faces, _place(x, y, z_ground, ang))
     return faces
@@ -782,23 +810,38 @@ def build_dungeon_spike_trap(bm, x, y, z_ground=0.0, ang=0.0, size=1.55):
     return faces
 
 
-def build_dungeon_chain_coil(bm, x, y, z_ground=0.0, ang=0.0, links=22):
-    """Loose heavy chain laid in a readable, gently snaking coil."""
+def build_dungeon_chain_coil(bm, x, y, z_ground=0.0, ang=0.0, links=36):
+    """Heavy interlinked chain laid in a compact spiral coil."""
     faces = []
-    link_count = max(8, int(links))
+    link_count = max(36, int(links))
     points = []
     for index in range(link_count):
         t = index / (link_count - 1)
-        points.append((-0.82 + 1.64 * t, 0.19 * math.sin(t * math.tau * 1.4), 0.075))
+        angle = math.tau * 1.15 * t
+        radius = 0.82 - 0.58 * t
+        points.append((
+            radius * math.cos(angle),
+            radius * math.sin(angle),
+            0.085,
+        ))
     for index, point in enumerate(points):
         previous = points[max(0, index - 1)]
         following = points[min(link_count - 1, index + 1)]
-        tangent = math.atan2(following[1] - previous[1], following[0] - previous[0])
-        plane = tangent + (math.pi * 0.5 if index % 2 else 0.0)
+        tangent = Vector((
+            following[0] - previous[0],
+            following[1] - previous[1],
+            0.0,
+        )).normalized()
+        side = tangent.cross(Vector((0.0, 0.0, 1.0))).normalized()
+        up = tangent.cross(side).normalized()
+        if index % 2:
+            basis = Matrix((tangent, up, -side)).transposed()
+        else:
+            basis = Matrix((tangent, side, up)).transposed()
         faces.extend(create_torus_ring(
-            bm, location=point, rotation=(math.pi * 0.5, 0.0, plane),
-            major_radius=0.062, minor_radius=0.014,
-            major_segments=12, minor_segments=6, mat_index=MAT_INDEX_IRON,
+            bm, location=point, rotation=basis.to_euler('XYZ'),
+            major_radius=0.080, minor_radius=0.022,
+            major_segments=16, minor_segments=8, mat_index=MAT_INDEX_IRON,
         ))
     transform_faces(faces, _place(x, y, z_ground, ang))
     return faces

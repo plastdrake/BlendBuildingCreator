@@ -68,7 +68,9 @@ crates, sacks, clay jars, ropes, anchors, curved whale-rib arches, shark-jaw
 trophies and the fish-drying rack. The set reuses Hajfin driftwood, bone, iron,
 rope and nautical props alongside the dungeon stone and timber materials, with
 grain-aligned wood UVs and the existing per-face UV mapping for the stone, books
-and nautical props.
+and nautical props. The brazier contains a hollow bowl and a dedicated `M_Coal`
+material, with no flame geometry or emissive fire so a particle effect can be
+added in Unreal Engine.
 Use **Testbake All Dungeon Props** to place the full set in a spaced test grid.
 Set the destination in **Exporting > Selected Scope > Export Directory**, then
 choose **Dungeon** in **Selected Scope > Category** and click **Export Selected
