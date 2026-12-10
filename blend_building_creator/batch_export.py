@@ -70,6 +70,9 @@ def export_selected(output_dir, category='ALL', family_id='ALL', tier='ALL',
     if not hasattr(bpy.types.Scene, "fantasy_building_settings"):
         register()
 
+    if category == 'DUNGEON':
+        return export_props(output_dir, category='DUNGEON')
+
     jobs = _jobs_for_scope(category=category, family_id=family_id, tier=tier,
                            faction=faction)
     count = _export_fbx_jobs(

@@ -177,7 +177,7 @@ def export_category_items(self, _context):
         _export_category_for_family(family)
         for family in BUILDING_FAMILIES
         if family.get('faction', 'HUMAN') == faction
-    })
+    } | {'DUNGEON'})
     labels = {
         'CONSTRUCTION_BUILDINGS': 'Scaffolded Buildings',
         'SHANTIES': 'Shanties & Defenses',
@@ -186,16 +186,21 @@ def export_category_items(self, _context):
         'CIVIC': 'Shrines & Totems',
         'CHIEFTAIN': 'Chieftain & Strongholds',
         'HOSPITALITY': 'Taverns & Taprooms',
+        'DUNGEON': 'Dungeon',
     }
     return [('ALL', 'All Categories', 'Export every category')] + [
         (category, labels.get(category, category.title()),
-         f'Export {labels.get(category, category.title())} buildings')
+         ('Export all modular cave-dungeon props' if category == 'DUNGEON'
+          else f'Export {labels.get(category, category.title())} buildings'))
         for category in categories
     ]
 
 
 def export_family_items(self, _context):
     from .presets import BUILDING_FAMILIES
+
+    if self.export_category == 'DUNGEON':
+        return [('ALL', 'All Dungeon Props', 'Export all seven pieces in the Dungeon kit')]
 
     faction = _export_faction_of(self)
     families = [

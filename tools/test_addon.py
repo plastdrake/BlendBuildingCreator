@@ -511,6 +511,25 @@ def test_dungeon_kit():
     assert {spec.key for spec in specs} == expected
 
     settings = bpy.context.scene.fantasy_building_settings
+    from blend_building_creator.properties import (
+        export_category_items,
+        export_family_items,
+    )
+    old_export_faction = settings.export_faction
+    old_export_category = settings.export_category
+    try:
+        settings.export_faction = 'HAJFIN'
+        categories = {item[0] for item in export_category_items(settings, None)}
+        assert 'DUNGEON' in categories
+        settings.export_category = 'DUNGEON'
+        families = export_family_items(settings, None)
+        assert families == [
+            ('ALL', 'All Dungeon Props', 'Export all seven pieces in the Dungeon kit')
+        ]
+    finally:
+        settings.export_category = old_export_category
+        settings.export_faction = old_export_faction
+
     settings.prop_category = 'DUNGEON'
     assert settings.standalone_prop in expected
 

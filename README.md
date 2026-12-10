@@ -64,7 +64,9 @@ platforms, rope-railed walkways, and Hajfin fish/harpoon racks. These standalone
 pieces use the add-on's dungeon stone and timber materials, with grain-aligned
 wood UVs and the existing per-face UV mapping for the stone and nautical props.
 Set the destination in **Exporting > Selected Scope > Export Directory**, then
-use **Export Dungeon Props (FBX)** to write one FBX per piece.
+choose **Dungeon** in **Selected Scope > Category** and click **Export Selected
+Scope (FBX)** to write one FBX per piece. The prop catalogue also has an
+**Export Dungeon Props (FBX)** shortcut when its Dungeon category is selected.
 
 These are Blender Python scripts and must be run by Blender; the regular Python
 interpreter does not provide Blender's `bpy` module. Do not run it with
