@@ -495,6 +495,7 @@ def test_dungeon_kit():
     print("\n--- [TEST] Modular Dungeon Kit ---")
     from blend_building_creator.generator.accessories.prop_registry import list_props
     from blend_building_creator.generator.materials import (
+        MAT_INDEX_CUT_STONE,
         MAT_INDEX_DUNGEON_BEAM,
         MAT_INDEX_DUNGEON_FLOOR,
         MAT_INDEX_DUNGEON_WALL,
@@ -506,7 +507,7 @@ def test_dungeon_kit():
     expected = {
         'DUNGEON_STAIR', 'DUNGEON_PILLAR', 'DUNGEON_WALL_PANEL',
         'DUNGEON_PLATFORM', 'DUNGEON_WALKWAY', 'DUNGEON_FISH_RACK',
-        'DUNGEON_HARPOON_RACK',
+        'DUNGEON_HARPOON_RACK', 'DUNGEON_ARCHWAY', 'DUNGEON_DOORWAY',
     }
     assert {spec.key for spec in specs} == expected
 
@@ -524,7 +525,7 @@ def test_dungeon_kit():
         settings.export_category = 'DUNGEON'
         families = export_family_items(settings, None)
         assert families == [
-            ('ALL', 'All Dungeon Props', 'Export all seven pieces in the Dungeon kit')
+            ('ALL', 'All Dungeon Props', 'Export all nine pieces in the Dungeon kit')
         ]
     finally:
         settings.export_category = old_export_category
@@ -541,6 +542,11 @@ def test_dungeon_kit():
             build_prop(bm, spec.key, x=index * 4.0)
             counts[spec.key] = len(bm.faces) - before
             assert counts[spec.key] > 0, f"{spec.key} generated no faces"
+            if spec.key in {'DUNGEON_WALL_PANEL', 'DUNGEON_PLATFORM'}:
+                new_faces = list(bm.faces)[before:]
+                assert MAT_INDEX_CUT_STONE not in {
+                    face.material_index for face in new_faces
+                }, f"{spec.key} should rely on its textures, not chunky stone overlays"
 
         uv_layer = bm.loops.layers.uv.verify()
         for face in bm.faces:
