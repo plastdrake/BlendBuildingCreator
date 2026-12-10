@@ -700,7 +700,7 @@ def build_straight_staircase(
     direction_y=1, base_anchor=False, top_anchor=False,
     bounds=None, axis='Y', direction_x=1,
     has_rail_left=None, has_rail_right=None,
-    tread_mat=None, stringer_mat=None,
+    tread_mat=None, stringer_mat=None, tread_thickness=0.045,
 ):
     """
     Generates a wooden straight/run staircase with:
@@ -725,7 +725,9 @@ def build_straight_staircase(
         step_d = (stair_depth / num_steps) * dir_run
 
     tread_d = (stair_depth / num_steps) + 0.04
-    tread_thick = 0.045
+    tread_thick = float(tread_thickness)
+    if tread_thick <= 0.0:
+        raise ValueError("Stair tread thickness must be greater than zero")
     stringer_thick = 0.08
     stringer_h = 0.34
 

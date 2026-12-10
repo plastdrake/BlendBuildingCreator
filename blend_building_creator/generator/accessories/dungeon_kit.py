@@ -23,7 +23,7 @@ from ..mesh_utils import (
     transform_faces,
 )
 from ..uv_utils import timber_box
-from .hajfin_props import _place
+from .hajfin_props import _place, _stamp_meshdata, build_whale_rib_arch
 
 
 def _box(bm, size, location, mat_index, bevel=0.015):
@@ -58,7 +58,7 @@ def _oriented_iron_beam(bm, start, end, width):
 
 
 def build_dungeon_stair(bm, x, y, z_ground=0.0, ang=0.0,
-                        width=1.8, depth=3.6, rise=1.8, steps=10):
+                        width=2.2, depth=3.0, rise=1.5, steps=6):
     """Use the shared straight-stair builder with dungeon stone and timber materials."""
     from ..interior import build_straight_staircase
 
@@ -72,10 +72,11 @@ def build_dungeon_stair(bm, x, y, z_ground=0.0, ang=0.0,
         num_steps=max(6, int(steps)),
         axis='Y',
         direction_y=1,
-        has_rail_left=True,
-        has_rail_right=True,
+        has_rail_left=False,
+        has_rail_right=False,
         tread_mat=MAT_INDEX_DUNGEON_FLOOR,
         stringer_mat=MAT_INDEX_DUNGEON_BEAM,
+        tread_thickness=0.11,
     )
     faces = list(bm.faces)[before:]
     transform_faces(faces, _place(x, y, z_ground, ang))
@@ -214,14 +215,15 @@ def build_dungeon_hajfin_arch_wall(bm, x, y, z_ground=0.0, ang=0.0,
     radius = opening_width * 0.5
     frame_thickness = 0.18
     outer_radius = radius + frame_thickness
+    seam_overlap = 0.05
     faces.extend(_wall_panel_rect(
-        bm, -width * 0.5, -outer_radius, 0.0, height, thickness,
+        bm, -width * 0.5, -outer_radius + seam_overlap, 0.0, height, thickness,
     ))
     faces.extend(_wall_panel_rect(
-        bm, outer_radius, width * 0.5, 0.0, height, thickness,
+        bm, outer_radius - seam_overlap, width * 0.5, 0.0, height, thickness,
     ))
     faces.extend(_wall_panel_rect(
-        bm, -radius, radius, arch_height, height, thickness,
+        bm, -radius, radius, arch_height - seam_overlap, height, thickness,
     ))
     arch_faces, _ = _build_smooth_arch_frame(
         bm, opening_width, arch_height, frame_thickness,
@@ -425,18 +427,32 @@ def _build_smooth_arch_frame(bm, opening_width, total_height, thickness,
     inner_radius = opening_width * 0.5
     outer_radius = inner_radius + thickness
     spring_z = total_height - outer_radius
+    center_radius = inner_radius + thickness * 0.5
     if spring_z <= 0.5:
         raise ValueError("Dungeon arch height must exceed its opening radius and frame thickness")
 
     for side in (-1.0, 1.0):
-        faces.extend(_box(
+        support_faces = _box(
             bm, (thickness, depth, spring_z),
             (side * (inner_radius + thickness * 0.5), center_y, spring_z * 0.5),
             mat_index, 0.012,
-        ))
+        )
+        uv_layer = bm.loops.layers.uv.verify()
+        for face in support_faces:
+            if abs(face.normal.y) > 0.98:
+                for loop in face.loops:
+                    loop[uv_layer].uv = Vector((
+                        (
+                            loop.vert.co.z - spring_z
+                            if side > 0.0
+                            else math.pi * center_radius + spring_z
+                            - loop.vert.co.z
+                        ),
+                        abs(loop.vert.co.x) - inner_radius,
+                    ))
+        faces.extend(support_faces)
 
     segments = max(32, int(segment_count))
-    center_radius = inner_radius + thickness * 0.5
     front_y = center_y - depth * 0.5
     back_y = center_y + depth * 0.5
 
@@ -498,7 +514,7 @@ def _build_smooth_arch_frame(bm, opening_width, total_height, thickness,
 
 def build_dungeon_archway(bm, x, y, z_ground=0.0, ang=0.0,
                           opening_width=4.0, height=4.8,
-                          thickness=0.50, depth=0.85, segments=40):
+                          thickness=0.68, depth=1.0, segments=40):
     """Grand freestanding stone arch with a smooth, broad passage."""
     faces, _ = _build_smooth_arch_frame(
         bm, opening_width, height, thickness, depth, segments,
@@ -509,25 +525,100 @@ def build_dungeon_archway(bm, x, y, z_ground=0.0, ang=0.0,
 
 def build_dungeon_doorway(bm, x, y, z_ground=0.0, ang=0.0,
                           opening_width=2.4, height=3.2,
-                          thickness=0.35, depth=0.50, segments=36):
-    """Smaller smooth stone doorway with timber jambs and a threshold."""
-    faces, spring_z = _build_smooth_arch_frame(
+                          thickness=0.50, depth=0.65, segments=36):
+    """Chunky, smooth-curved stone doorway without wood trim or a threshold."""
+    faces, _ = _build_smooth_arch_frame(
         bm, opening_width, height, thickness, depth, segments,
     )
-    for side in (-1.0, 1.0):
-        faces.extend(_beam(
-            bm, (0.09, depth + 0.06, spring_z),
-            (
-                side * (opening_width * 0.5 + thickness * 0.5),
-                0.0,
-                spring_z * 0.5,
-            ),
-            long_axis=2,
-        ))
-    faces.extend(_beam(
-        bm, (opening_width, depth + 0.04, 0.10),
-        (0.0, 0.0, 0.05), long_axis=0,
+    transform_faces(faces, _place(x, y, z_ground, ang))
+    return faces
+
+
+def _bone_strut(bm, start, end, radius):
+    axis = Vector(end) - Vector(start)
+    if axis.length < 1e-6:
+        return []
+    return create_cylinder(
+        bm, radius=radius, height=axis.length, segments=12,
+        location=(Vector(start) + Vector(end)) * 0.5,
+        rotation=axis.to_track_quat('Z', 'Y').to_euler(),
+        mat_index=MAT_INDEX_BONE,
+    )
+
+
+def build_dungeon_whale_skull_gate(bm, x, y, z_ground=0.0, ang=0.0,
+                                   scale=1.0):
+    """Oversized sea-beast skull crowns a smooth whale-rib passage arch."""
+    scale = max(0.1, float(scale))
+    faces = build_whale_rib_arch(
+        bm, 0.0, 0.0, width=3.8 * scale, height=4.2 * scale,
+    )
+    faces.extend(_stamp_meshdata(
+        bm, 'hajfin_skull',
+        y=-0.52 * scale, z=5.45 * scale,
+        scale=6.0 * scale, anchor='CENTER', default_mat=MAT_INDEX_BONE,
     ))
+    transform_faces(faces, _place(x, y, z_ground, ang))
+    return faces
+
+
+def build_dungeon_whale_spine_beam(bm, x, y, z_ground=0.0, ang=0.0,
+                                   length=3.0, scale=1.0):
+    """Rough segmented whale vertebrae form a chunky reusable lintel or beam."""
+    length = max(0.8, float(length))
+    scale = max(0.1, float(scale))
+    faces = []
+    segment_count = max(5, int(round(length / 0.36)))
+    segment_length = length / segment_count
+    for index in range(segment_count):
+        t = (index + 0.5) / segment_count
+        x_pos = (t - 0.5) * length
+        size = scale * (0.20 + 0.035 * math.sin(index * 2.4))
+        z_pos = scale * (0.28 + 0.035 * math.sin(index * 1.7))
+        faces.extend(create_cylinder(
+            bm, radius=size, height=segment_length + 0.035 * scale,
+            segments=12, location=(x_pos, 0.0, z_pos),
+            rotation=(0.0, math.pi * 0.5, 0.0),
+            mat_index=MAT_INDEX_BONE,
+        ))
+        for side in (-1.0, 1.0):
+            faces.extend(_bone_strut(
+                bm,
+                (x_pos, side * size * 0.65, z_pos),
+                (x_pos, side * (size + 0.22 * scale), z_pos + 0.06 * scale),
+                0.075 * scale,
+            ))
+    transform_faces(faces, _place(x, y, z_ground, ang))
+    return faces
+
+
+def build_dungeon_whale_fin_buttress(bm, x, y, z_ground=0.0, ang=0.0,
+                                     width=2.4, height=3.0, scale=1.0):
+    """Fan-shaped open whale-fin skeleton for walls, corners and cave supports."""
+    scale = max(0.1, float(scale))
+    half_width = max(0.8, float(width) * 0.5) * scale
+    height = max(1.2, float(height)) * scale
+    faces = _box(
+        bm, (0.72 * scale, 0.50 * scale, 0.24 * scale),
+        (0.0, 0.0, 0.12 * scale), MAT_INDEX_BONE, 0.05 * scale,
+    )
+    faces.extend(_bone_strut(
+        bm, (0.0, 0.0, 0.18 * scale), (0.0, 0.0, height), 0.16 * scale,
+    ))
+    for side in (-1.0, 1.0):
+        faces.extend(_bone_strut(
+            bm,
+            (side * 0.16 * scale, 0.0, 0.22 * scale),
+            (side * half_width, 0.0, height * 0.78),
+            0.13 * scale,
+        ))
+    for fraction, spread in ((0.30, 0.34), (0.50, 0.57), (0.69, 0.79)):
+        z_pos = height * fraction
+        half_span = half_width * spread
+        faces.extend(_bone_strut(
+            bm, (-half_span, 0.0, z_pos), (half_span, 0.0, z_pos),
+            0.085 * scale,
+        ))
     transform_faces(faces, _place(x, y, z_ground, ang))
     return faces
 
@@ -750,61 +841,79 @@ def build_dungeon_cell_gate(bm, x, y, z_ground=0.0, ang=0.0,
 
 
 def build_dungeon_pit_grate(bm, x, y, z_ground=0.0, ang=0.0, size=1.8):
-    """Heavy modular iron floor grate sized to cover a dungeon pit or drain."""
+    """Open iron floor grate sized to cover a dungeon pit or drain."""
     faces = []
-    bar = 0.10
-    faces.extend(_box(
-        bm, (size, size, 0.10), (0.0, 0.0, 0.05),
-        MAT_INDEX_DUNGEON_BEAM, 0.012,
-    ))
+    frame_width = 0.12
+    inner_size = size - frame_width * 2.0
+    lower_z = 0.08
+    upper_z = 0.15
     for side in (-1.0, 1.0):
-        offset = side * (size * 0.5 - bar * 0.5)
+        offset = side * (size * 0.5 - frame_width * 0.5)
         faces.extend(_box(
-            bm, (size, bar, 0.12), (0.0, offset, 0.10), MAT_INDEX_IRON, 0.008,
+            bm, (size, frame_width, 0.14), (0.0, offset, lower_z),
+            MAT_INDEX_IRON, 0.008,
         ))
         faces.extend(_box(
-            bm, (bar, size, 0.12), (offset, 0.0, 0.10), MAT_INDEX_IRON, 0.008,
+            bm, (frame_width, inner_size + 0.02, 0.14),
+            (offset, 0.0, lower_z + 0.015), MAT_INDEX_IRON, 0.008,
         ))
-    bar_count = max(4, int(size / 0.24))
+
+    grid_width = 0.055
+    bar_count = max(4, int(inner_size / 0.25))
     for index in range(1, bar_count):
-        offset = -size * 0.5 + size * index / bar_count
+        offset = -inner_size * 0.5 + inner_size * index / bar_count
         faces.extend(_box(
-            bm, (size - bar * 2, 0.035, 0.07),
-            (0.0, offset, 0.105), MAT_INDEX_IRON, 0.004,
+            bm, (inner_size + 0.02, grid_width, 0.08),
+            (0.0, offset, lower_z), MAT_INDEX_IRON, 0.004,
         ))
         faces.extend(_box(
-            bm, (0.035, size - bar * 2, 0.07),
-            (offset, 0.0, 0.105), MAT_INDEX_IRON, 0.004,
+            bm, (grid_width, inner_size + 0.02, 0.08),
+            (offset, 0.0, upper_z), MAT_INDEX_IRON, 0.004,
         ))
     transform_faces(faces, _place(x, y, z_ground, ang))
     return faces
 
 
 def build_dungeon_spike_trap(bm, x, y, z_ground=0.0, ang=0.0, size=1.55):
-    """Raised removable trap panel with a dense, evenly spaced iron spike field."""
+    """Raised removable trap panel with UV-mapped planks and an iron spike field."""
     faces = []
-    faces.extend(_box(
-        bm, (size, size, 0.12), (0.0, 0.0, 0.06),
-        MAT_INDEX_DUNGEON_BEAM, 0.014,
-    ))
+    frame_width = 0.09
+    inner_size = size - frame_width * 2.0
     for side in (-1.0, 1.0):
-        offset = side * (size * 0.5 - 0.055)
+        offset = side * (size * 0.5 - frame_width * 0.5)
         faces.extend(_box(
-            bm, (size, 0.07, 0.09), (0.0, offset, 0.13),
+            bm, (size, frame_width, 0.10), (0.0, offset, 0.16),
             MAT_INDEX_IRON, 0.005,
         ))
         faces.extend(_box(
-            bm, (0.07, size, 0.09), (offset, 0.0, 0.13),
+            bm, (frame_width, inner_size + 0.02, 0.10),
+            (offset, 0.0, 0.175),
             MAT_INDEX_IRON, 0.005,
         ))
+
+    plank_count = 5
+    plank_gap = 0.02
+    plank_width = (inner_size - plank_gap * (plank_count - 1)) / plank_count
+    for index in range(plank_count):
+        plank_x = (
+            -inner_size * 0.5 + plank_width * 0.5
+            + index * (plank_width + plank_gap)
+        )
+        faces.extend(timber_box(
+            bm, size=(plank_width, inner_size, 0.12),
+            location=(plank_x, 0.0, 0.06),
+            mat_index=MAT_INDEX_DUNGEON_BEAM,
+            bevel_amount=0.006, long_axis=1,
+        ))
+
     spike_count = 5
     for ix in range(spike_count):
         for iy in range(spike_count):
             sx = -size * 0.34 + size * 0.68 * ix / (spike_count - 1)
             sy = -size * 0.34 + size * 0.68 * iy / (spike_count - 1)
             faces.extend(create_cone(
-                bm, radius1=0.065, radius2=0.0, height=0.32, segments=6,
-                location=(sx, sy, 0.32), mat_index=MAT_INDEX_IRON,
+                bm, radius1=0.065, radius2=0.0, height=0.36, segments=8,
+                location=(sx, sy, 0.27), mat_index=MAT_INDEX_IRON,
             ))
     transform_faces(faces, _place(x, y, z_ground, ang))
     return faces

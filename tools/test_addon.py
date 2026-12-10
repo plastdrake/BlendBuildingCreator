@@ -527,6 +527,8 @@ def test_dungeon_kit():
         'DUNGEON_HAJFIN_BARREL', 'DUNGEON_CARGO_CRATE', 'DUNGEON_SACK',
         'DUNGEON_CLAY_URN', 'DUNGEON_COIN_STACK', 'DUNGEON_ROPE_COIL',
         'DUNGEON_SHIP_ANCHOR', 'DUNGEON_WHALE_RIB_ARCH',
+        'DUNGEON_WHALE_SKULL_GATE', 'DUNGEON_WHALE_SPINE_BEAM',
+        'DUNGEON_WHALE_FIN_BUTTRESS',
         'DUNGEON_SHARK_JAW_TOTEM', 'DUNGEON_BENCH',
         'DUNGEON_CANDLE_CLUSTER', 'DUNGEON_APOTHECARY_TABLE',
         'DUNGEON_MAGIC_CAULDRON', 'DUNGEON_BOTTLE_CLUSTER',
@@ -598,11 +600,14 @@ def test_dungeon_kit():
             if spec.key in {
                 'DUNGEON_WALL_PANEL', 'DUNGEON_HAJFIN_ARCH_WALL',
                 'DUNGEON_HAJFIN_WINDOW_WALL', 'DUNGEON_PLATFORM',
+                'DUNGEON_PIT_GRATE', 'DUNGEON_SPIKE_TRAP',
+                'DUNGEON_WHALE_SKULL_GATE',
             }:
                 assert_no_duplicate_faces(new_faces, spec.key)
             if spec.key in {
                 'DUNGEON_ARCHWAY', 'DUNGEON_DOORWAY',
                 'DUNGEON_HAJFIN_ARCH_WALL', 'DUNGEON_WHALE_RIB_ARCH',
+                'DUNGEON_WHALE_SKULL_GATE',
             }:
                 assert sum(face.smooth for face in new_faces) >= 32, (
                     f"{spec.key} should use smooth curved arch surfaces"
@@ -611,6 +616,7 @@ def test_dungeon_kit():
                 'DUNGEON_HAJFIN_ARCH_WALL': (0.0, 1.0, 0.45),
                 'DUNGEON_HAJFIN_DOOR_WALL': (0.0, 1.0, 0.45),
                 'DUNGEON_HAJFIN_WINDOW_WALL': (0.0, 2.15, 0.20),
+                'DUNGEON_WHALE_SKULL_GATE': (0.0, 2.0, 0.4),
             }.get(spec.key)
             if opening_check:
                 local_x, opening_z, radius = opening_check
@@ -643,6 +649,90 @@ def test_dungeon_kit():
                     face.material_index == MAT_INDEX_DUNGEON_FLOOR
                     for face in top_faces
                 ), "The platform should have one floor-material top surface"
+            if spec.key == 'DUNGEON_STAIR':
+                stair_verts = [
+                    vert.co for face in new_faces for vert in face.verts
+                ]
+                assert max(vert.z for vert in stair_verts) < 1.6, (
+                    "The dungeon stair flight should not include railings"
+                )
+                assert max(vert.x for vert in stair_verts) - min(
+                    vert.x for vert in stair_verts
+                ) > 2.1, "The dungeon stairs should be broad and easy to traverse"
+                tread_levels = {
+                    round(face.calc_center_median().z, 3)
+                    for face in new_faces
+                    if face.material_index == MAT_INDEX_DUNGEON_FLOOR
+                    and face.normal.z > 0.99
+                }
+                assert len(tread_levels) == 6, (
+                    "The default dungeon stair flight should have six broad treads"
+                )
+            if spec.key == 'DUNGEON_ARCHWAY':
+                uv_layer = bm.loops.layers.uv.verify()
+                support_faces = [
+                    face for face in new_faces
+                    if face.material_index == MAT_INDEX_DUNGEON_WALL
+                    and abs(face.normal.y) > 0.98
+                    and abs(face.calc_center_median().x) > 2.0
+                    and face.calc_center_median().z < 2.1
+                    and max(vert.co.z for vert in face.verts)
+                        - min(vert.co.z for vert in face.verts) > 1.0
+                ]
+                assert support_faces, "The arch should retain broad support faces"
+                for face in support_faces:
+                    loop_pairs = [
+                        (first, second)
+                        for first in face.loops
+                        for second in face.loops
+                        if abs(first.vert.co.x - second.vert.co.x) < 1e-5
+                        and abs(first.vert.co.z - second.vert.co.z) > 0.1
+                    ]
+                    assert loop_pairs and all(
+                        abs(
+                            (first[uv_layer].uv.x - second[uv_layer].uv.x)
+                            - (
+                                (
+                                    1.0
+                                    if first.vert.co.x - index * 4.0 > 0.0
+                                    else -1.0
+                                )
+                                * (first.vert.co.z - second.vert.co.z)
+                            )
+                        ) < 1e-4
+                        for first, second in loop_pairs
+                    ), "Arch support UVs should continue vertically into the curve"
+            if spec.key == 'DUNGEON_DOORWAY':
+                assert MAT_INDEX_DUNGEON_BEAM not in {
+                    face.material_index for face in new_faces
+                }, "The arched stone doorway should not have timber trim"
+            if spec.key == 'DUNGEON_PIT_GRATE':
+                assert {face.material_index for face in new_faces} == {
+                    MAT_INDEX_IRON
+                }, "The pit grate should be an open iron-only assembly"
+            if spec.key == 'DUNGEON_SPIKE_TRAP':
+                wood_faces = [
+                    face for face in new_faces
+                    if face.material_index == MAT_INDEX_DUNGEON_BEAM
+                ]
+                assert wood_faces, "The trap should retain its timber deck"
+                top_planks = [
+                    face for face in wood_faces
+                    if face.normal.z > 0.99
+                    and abs(face.calc_center_median().z - 0.12) < 0.01
+                ]
+                assert len({round(face.calc_center_median().x, 3)
+                            for face in top_planks}) == 5, (
+                    "The trap should use five separated timber planks"
+                )
+                uv_layer = bm.loops.layers.uv.verify()
+                plank_uvs = [
+                    loop[uv_layer].uv
+                    for face in top_planks for loop in face.loops
+                ]
+                assert max(uv.y for uv in plank_uvs) - min(
+                    uv.y for uv in plank_uvs
+                ) > 0.45, "Trap plank UVs should carry grain along each board"
             if spec.key == 'DUNGEON_BRAZIER':
                 materials = {face.material_index for face in new_faces}
                 assert MAT_INDEX_COAL in materials
@@ -670,6 +760,14 @@ def test_dungeon_kit():
                 ]
                 assert min(vert.x for vert in rib_verts) > index * 4.0 - 2.0
                 assert max(vert.x for vert in rib_verts) < index * 4.0 + 2.0
+            if spec.key in {
+                'DUNGEON_WHALE_SKULL_GATE',
+                'DUNGEON_WHALE_SPINE_BEAM',
+                'DUNGEON_WHALE_FIN_BUTTRESS',
+            }:
+                assert MAT_INDEX_BONE in {
+                    face.material_index for face in new_faces
+                }, f"{spec.key} should be built from reused bone materials"
             if spec.key == 'DUNGEON_CHAIN_COIL':
                 chain_verts = [
                     vert.co for face in new_faces for vert in face.verts
