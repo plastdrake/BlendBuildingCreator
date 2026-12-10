@@ -509,6 +509,8 @@ def test_dungeon_kit():
     specs = list_props('DUNGEON')
     expected = {
         'DUNGEON_STAIR', 'DUNGEON_PILLAR', 'DUNGEON_WALL_PANEL',
+        'DUNGEON_HAJFIN_WALL', 'DUNGEON_HAJFIN_ARCH_WALL',
+        'DUNGEON_HAJFIN_DOOR_WALL', 'DUNGEON_HAJFIN_WINDOW_WALL',
         'DUNGEON_PLATFORM', 'DUNGEON_WALKWAY', 'DUNGEON_FISH_RACK',
         'DUNGEON_HARPOON_RACK', 'DUNGEON_ARCHWAY', 'DUNGEON_DOORWAY',
         'DUNGEON_BRAZIER', 'DUNGEON_CAGE', 'DUNGEON_CELL_GATE',
@@ -556,13 +558,36 @@ def test_dungeon_kit():
         for index, spec in enumerate(specs):
             before = len(bm.faces)
             build_prop(bm, spec.key, x=index * 4.0)
-            counts[spec.key] = len(bm.faces) - before
+            new_faces = list(bm.faces)[before:]
+            counts[spec.key] = len(new_faces)
             assert counts[spec.key] > 0, f"{spec.key} generated no faces"
             if spec.key in {'DUNGEON_WALL_PANEL', 'DUNGEON_PLATFORM'}:
-                new_faces = list(bm.faces)[before:]
                 assert MAT_INDEX_CUT_STONE not in {
                     face.material_index for face in new_faces
                 }, f"{spec.key} should rely on its textures, not chunky stone overlays"
+            if spec.key in {
+                'DUNGEON_ARCHWAY', 'DUNGEON_DOORWAY',
+                'DUNGEON_HAJFIN_ARCH_WALL', 'DUNGEON_WHALE_RIB_ARCH',
+            }:
+                assert sum(face.smooth for face in new_faces) >= 32, (
+                    f"{spec.key} should use smooth curved arch surfaces"
+                )
+            opening_check = {
+                'DUNGEON_HAJFIN_ARCH_WALL': (0.0, 1.0, 0.45),
+                'DUNGEON_HAJFIN_DOOR_WALL': (0.0, 1.0, 0.45),
+                'DUNGEON_HAJFIN_WINDOW_WALL': (0.0, 2.15, 0.20),
+            }.get(spec.key)
+            if opening_check:
+                local_x, opening_z, radius = opening_check
+                blocking_faces = [
+                    face for face in new_faces
+                    if abs(face.calc_center_median().x - index * 4.0 - local_x) < radius
+                    and abs(face.calc_center_median().z - opening_z) < radius
+                    and abs(face.calc_center_median().y) < 0.12
+                ]
+                assert not blocking_faces, (
+                    f"{spec.key} should leave its intended opening unobstructed"
+                )
 
         uv_layer = bm.loops.layers.uv.verify()
         for face in bm.faces:

@@ -119,33 +119,69 @@ def build_whale_rib_arch(bm, x, y, z_ground=0.0, ang=0.0, width=2.4, height=3.2)
             mat_index=MAT_INDEX_ROUGH_STONE, bevel_amount=0.04
         )
     
-    # 2. Segmented curved ribs (approximated with segmented tapering bone boxes)
-    n_segs = 6
-    for sgn in (-1.0, 1.0):
-        curr_x = sgn * half_w
-        curr_z = 0.32
-        for i in range(n_segs):
-            t0 = i / float(n_segs)
-            t1 = (i + 1) / float(n_segs)
-            # Quadratic curve toward apex at x=0, z=height
-            next_x = sgn * half_w * (1.0 - t1)**1.4
-            next_z = 0.32 + (height - 0.32) * math.sin(t1 * math.pi * 0.5)
-            
-            mid_x = (curr_x + next_x) * 0.5
-            mid_z = (curr_z + next_z) * 0.5
-            dx = next_x - curr_x
-            dz = next_z - curr_z
-            seg_len = math.sqrt(dx * dx + dz * dz)
-            rot_y = math.atan2(dx, dz)
-            
-            thick = 0.26 * (1.0 - 0.55 * t0)
-            faces += create_beveled_box(
-                bm, size=(thick, thick * 0.85, seg_len + 0.03),
-                location=(mid_x, 0.0, mid_z),
-                rotation=(0.0, rot_y, 0.0),
-                mat_index=MAT_INDEX_BONE, bevel_amount=0.02
+    # 2. Continuous swept ribs follow a broad ellipse rather than meeting at a point.
+    arc_segments = 48
+    section_segments = 12
+    base_z = 0.32
+    center_top = height - 0.18
+    vertical_radius = center_top - base_z
+    uv_layer = bm.loops.layers.uv.verify()
+    rings = []
+    for arc_index in range(arc_segments + 1):
+        angle = math.pi * arc_index / arc_segments
+        center = Vector((
+            half_w * math.cos(angle),
+            0.0,
+            base_z + vertical_radius * math.sin(angle),
+        ))
+        normal = Vector((
+            vertical_radius * math.cos(angle),
+            0.0,
+            half_w * math.sin(angle),
+        )).normalized()
+        rib_radius = 0.18 * (0.88 + 0.12 * math.sin(angle))
+        ring = []
+        for side_index in range(section_segments):
+            section_angle = math.tau * side_index / section_segments
+            point = (
+                center
+                + normal * (rib_radius * math.cos(section_angle))
+                + Vector((0.0, rib_radius * 0.82 * math.sin(section_angle), 0.0))
             )
-            curr_x, curr_z = next_x, next_z
+            ring.append(bm.verts.new(point))
+        rings.append(ring)
+
+    for arc_index in range(arc_segments):
+        arc_start = math.pi * arc_index / arc_segments
+        arc_end = math.pi * (arc_index + 1) / arc_segments
+        u_start = arc_start * (half_w + vertical_radius) * 0.5
+        u_end = arc_end * (half_w + vertical_radius) * 0.5
+        for side_index in range(section_segments):
+            next_side = (side_index + 1) % section_segments
+            v_start = math.tau * side_index / section_segments * 0.18
+            v_end = math.tau * (side_index + 1) / section_segments * 0.18
+            face = bm.faces.new([
+                rings[arc_index][side_index],
+                rings[arc_index][next_side],
+                rings[arc_index + 1][next_side],
+                rings[arc_index + 1][side_index],
+            ])
+            face.material_index = MAT_INDEX_BONE
+            face.smooth = True
+            face.tag = True
+            for loop, uv in zip(
+                face.loops,
+                ((u_start, v_start), (u_start, v_end),
+                 (u_end, v_end), (u_end, v_start)),
+            ):
+                loop[uv_layer].uv = Vector(uv)
+
+    for endpoint, reverse in ((rings[0], True), (rings[-1], False)):
+        cap = bm.faces.new(list(reversed(endpoint)) if reverse else list(endpoint))
+        cap.material_index = MAT_INDEX_BONE
+        cap.tag = True
+        for loop, vertex in zip(cap.loops, cap.verts):
+            loop[uv_layer].uv = Vector((vertex.co.x * 0.5, vertex.co.y * 0.5))
             
     # 3. Heavy rope binding at the apex
     faces += create_cylinder(

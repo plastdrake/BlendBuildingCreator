@@ -14,6 +14,7 @@ from ..materials import (
     MAT_INDEX_GOLD,
     MAT_INDEX_IRON,
     MAT_INDEX_LANTERN,
+    MAT_INDEX_ROPE,
 )
 from ..mesh_utils import (
     create_beveled_box,
@@ -53,6 +54,21 @@ def _oriented_iron_beam(bm, start, end, width):
         rotation=axis.to_track_quat('X', 'Z').to_euler(),
         mat_index=MAT_INDEX_IRON,
         bevel_amount=0.008,
+    )
+
+
+def _oriented_dungeon_beam(bm, start, end, width, mat_index=MAT_INDEX_DUNGEON_BEAM):
+    p0, p1 = Vector(start), Vector(end)
+    axis = p1 - p0
+    if axis.length < 1e-6:
+        return []
+    return create_beveled_box(
+        bm,
+        size=(axis.length, width, width),
+        location=(p0 + p1) * 0.5,
+        rotation=axis.to_track_quat('X', 'Z').to_euler(),
+        mat_index=mat_index,
+        bevel_amount=0.012,
     )
 
 
@@ -124,6 +140,219 @@ def build_dungeon_wall_panel(bm, x, y, z_ground=0.0, ang=0.0,
             (0.0, 0.0, z), long_axis=0,
         ))
 
+    transform_faces(faces, _place(x, y, z_ground, ang))
+    return faces
+
+
+def _wall_panel_rect(bm, x0, x1, z0, z1, thickness, y=0.0):
+    if x1 - x0 < 0.08 or z1 - z0 < 0.08:
+        return []
+    return _box(
+        bm, (x1 - x0, thickness, z1 - z0),
+        ((x0 + x1) * 0.5, y, (z0 + z1) * 0.5),
+        MAT_INDEX_DRIFTWOOD, 0.012,
+    )
+
+
+def _add_hajfin_wall_frame(bm, width, height, thickness,
+                            opening_width=None, bottom_open=False):
+    faces = []
+    frame_y = -thickness * 0.5 - 0.045
+    frame_depth = 0.12
+    post_width = 0.18
+    x_edge = width * 0.5 - post_width * 0.5
+    for side in (-1.0, 1.0):
+        faces.extend(_beam(
+            bm, (post_width, frame_depth, height),
+            (side * x_edge, frame_y, height * 0.5), long_axis=2,
+        ))
+    faces.extend(_beam(
+        bm, (width, frame_depth, 0.18),
+        (0.0, frame_y, height - 0.09), long_axis=0,
+    ))
+
+    if bottom_open and opening_width is not None:
+        side_span = (width - opening_width) * 0.5
+        for side in (-1.0, 1.0):
+            faces.extend(_beam(
+                bm, (side_span, frame_depth, 0.18),
+                (side * (opening_width * 0.5 + side_span * 0.5),
+                 frame_y, 0.09),
+                long_axis=0,
+            ))
+    else:
+        faces.extend(_beam(
+            bm, (width, frame_depth, 0.18),
+            (0.0, frame_y, 0.09), long_axis=0,
+        ))
+
+    for side in (-1.0, 1.0):
+        post_x = side * x_edge
+        for z in (0.42, height - 0.42):
+            faces.extend(create_torus_ring(
+                bm, location=(post_x, frame_y, z),
+                major_radius=0.12, minor_radius=0.018,
+                major_segments=12, minor_segments=6,
+                mat_index=MAT_INDEX_ROPE,
+            ))
+    return faces
+
+
+def build_dungeon_hajfin_wall_panel(bm, x, y, z_ground=0.0, ang=0.0,
+                                   width=4.0, height=3.2, thickness=0.30):
+    """Framed driftwood siding panel with rope-lashed Hajfin timber details."""
+    faces = []
+    faces.extend(_box(
+        bm, (width, thickness, height),
+        (0.0, 0.0, height * 0.5), MAT_INDEX_DRIFTWOOD, 0.012,
+    ))
+    plank_count = max(6, int(width / 0.48))
+    plank_width = (width - 0.24) / plank_count
+    front_y = -thickness * 0.5 - 0.026
+    for index in range(plank_count):
+        plank_x = -width * 0.5 + 0.12 + plank_width * (index + 0.5)
+        faces.extend(timber_box(
+            bm, size=(plank_width - 0.018, 0.055, height - 0.30),
+            location=(plank_x, front_y, height * 0.5),
+            mat_index=MAT_INDEX_DRIFTWOOD, bevel_amount=0.006,
+            long_axis=2,
+        ))
+
+    faces.extend(_add_hajfin_wall_frame(bm, width, height, thickness))
+    for side in (-1.0, 1.0):
+        x0 = side * (width * 0.5 - 0.24)
+        x1 = x0 - side * min(0.72, width * 0.20)
+        faces.extend(_oriented_dungeon_beam(
+            bm, (x0, front_y, height - 0.25), (x1, front_y, height * 0.56),
+            0.12,
+        ))
+    transform_faces(faces, _place(x, y, z_ground, ang))
+    return faces
+
+
+def build_dungeon_hajfin_arch_wall(bm, x, y, z_ground=0.0, ang=0.0,
+                                   width=4.4, height=3.6, thickness=0.36,
+                                   opening_width=2.0, arch_height=3.12):
+    """Driftwood wall panel with a smooth, timber-lined Hajfin arch passage."""
+    faces = []
+    radius = opening_width * 0.5
+    frame_thickness = 0.18
+    inner_apex = arch_height - frame_thickness
+    faces.extend(_wall_panel_rect(
+        bm, -width * 0.5, -radius, 0.0, height, thickness,
+    ))
+    faces.extend(_wall_panel_rect(
+        bm, radius, width * 0.5, 0.0, height, thickness,
+    ))
+    faces.extend(_wall_panel_rect(
+        bm, -radius, radius, inner_apex, height, thickness,
+    ))
+    arch_faces, _ = _build_smooth_arch_frame(
+        bm, opening_width, arch_height, frame_thickness,
+        thickness + 0.10, 36, MAT_INDEX_DUNGEON_BEAM,
+    )
+    faces.extend(arch_faces)
+    faces.extend(_add_hajfin_wall_frame(
+        bm, width, height, thickness,
+        opening_width=opening_width, bottom_open=True,
+    ))
+    for side in (-1.0, 1.0):
+        faces.extend(_oriented_dungeon_beam(
+            bm,
+            (side * (radius + 0.24), -thickness * 0.5 - 0.05, height - 0.28),
+            (side * (radius + 0.74), -thickness * 0.5 - 0.05, height - 0.68),
+            0.11,
+        ))
+    transform_faces(faces, _place(x, y, z_ground, ang))
+    return faces
+
+
+def build_dungeon_hajfin_door_wall(bm, x, y, z_ground=0.0, ang=0.0,
+                                   width=4.4, height=3.6, thickness=0.36,
+                                   opening_width=1.65, opening_height=2.65):
+    """Timber-framed driftwood wall segment with a full-height rectangular doorway."""
+    faces = []
+    radius = opening_width * 0.5
+    side_span = (width - opening_width) * 0.5
+    faces.extend(_wall_panel_rect(
+        bm, -width * 0.5, -radius, 0.0, height, thickness,
+    ))
+    faces.extend(_wall_panel_rect(
+        bm, radius, width * 0.5, 0.0, height, thickness,
+    ))
+    faces.extend(_wall_panel_rect(
+        bm, -radius, radius, opening_height, height, thickness,
+    ))
+    frame_y = -thickness * 0.5 - 0.05
+    for side in (-1.0, 1.0):
+        faces.extend(_beam(
+            bm, (0.16, 0.14, opening_height),
+            (side * (radius + 0.02), frame_y, opening_height * 0.5),
+            long_axis=2,
+        ))
+        faces.extend(_beam(
+            bm, (side_span, 0.14, 0.18),
+            (side * (radius + side_span * 0.5), frame_y, 0.09),
+            long_axis=0,
+        ))
+    faces.extend(_beam(
+        bm, (opening_width + 0.22, 0.14, 0.18),
+        (0.0, frame_y, opening_height + 0.09), long_axis=0,
+    ))
+    faces.extend(_add_hajfin_wall_frame(
+        bm, width, height, thickness,
+        opening_width=opening_width, bottom_open=True,
+    ))
+    transform_faces(faces, _place(x, y, z_ground, ang))
+    return faces
+
+
+def build_dungeon_hajfin_window_wall(bm, x, y, z_ground=0.0, ang=0.0,
+                                     width=4.0, height=3.2, thickness=0.30,
+                                     opening_width=1.25, opening_height=0.90,
+                                     opening_z=2.0):
+    """Hajfin plank wall with a barred lookout opening and deep timber trim."""
+    faces = []
+    half_open_w = opening_width * 0.5
+    bottom_z = opening_z - opening_height * 0.5
+    top_z = opening_z + opening_height * 0.5
+    faces.extend(_wall_panel_rect(
+        bm, -width * 0.5, -half_open_w, 0.0, height, thickness,
+    ))
+    faces.extend(_wall_panel_rect(
+        bm, half_open_w, width * 0.5, 0.0, height, thickness,
+    ))
+    faces.extend(_wall_panel_rect(
+        bm, -half_open_w, half_open_w, 0.0, bottom_z, thickness,
+    ))
+    faces.extend(_wall_panel_rect(
+        bm, -half_open_w, half_open_w, top_z, height, thickness,
+    ))
+
+    frame_y = -thickness * 0.5 - 0.05
+    frame_width = 0.12
+    for side in (-1.0, 1.0):
+        faces.extend(_beam(
+            bm, (frame_width, 0.14, opening_height + frame_width * 2.0),
+            (side * (half_open_w + frame_width * 0.5), frame_y, opening_z),
+            long_axis=2,
+        ))
+    for z in (bottom_z - frame_width * 0.5, top_z + frame_width * 0.5):
+        faces.extend(_beam(
+            bm, (opening_width + frame_width * 2.0, 0.14, frame_width),
+            (0.0, frame_y, z), long_axis=0,
+        ))
+
+    for bar_x in (-opening_width * 0.25, opening_width * 0.25):
+        faces.extend(_oriented_iron_beam(
+            bm, (bar_x, frame_y - 0.02, bottom_z + 0.05),
+            (bar_x, frame_y - 0.02, top_z - 0.05), 0.045,
+        ))
+    faces.extend(_oriented_iron_beam(
+        bm, (-half_open_w + 0.05, frame_y - 0.02, opening_z),
+        (half_open_w - 0.05, frame_y - 0.02, opening_z), 0.045,
+    ))
+    faces.extend(_add_hajfin_wall_frame(bm, width, height, thickness))
     transform_faces(faces, _place(x, y, z_ground, ang))
     return faces
 
@@ -204,48 +433,109 @@ def build_dungeon_weapon_rack(bm, x, y, z_ground=0.0, ang=0.0,
     return faces
 
 
-def _build_stone_arch_frame(bm, opening_width, total_height, thickness,
-                            depth, segment_count):
+def _create_uv_face(bm, vertices, uv_coords, mat_index, smooth=False):
+    face = bm.faces.new(vertices)
+    face.material_index = mat_index
+    face.smooth = smooth
+    face.tag = True
+    uv_layer = bm.loops.layers.uv.verify()
+    for loop, uv in zip(face.loops, uv_coords):
+        loop[uv_layer].uv = Vector(uv)
+    return face
+
+
+def _build_smooth_arch_frame(bm, opening_width, total_height, thickness,
+                             depth, segment_count, mat_index=MAT_INDEX_DUNGEON_WALL,
+                             center_y=0.0):
     faces = []
     inner_radius = opening_width * 0.5
     outer_radius = inner_radius + thickness
     spring_z = total_height - outer_radius
     if spring_z <= 0.5:
-        raise ValueError("Dungeon arch height must exceed its opening radius and thickness")
+        raise ValueError("Dungeon arch height must exceed its opening radius and frame thickness")
 
     for side in (-1.0, 1.0):
         faces.extend(_box(
             bm, (thickness, depth, spring_z),
-            (side * (inner_radius + thickness * 0.5), 0.0, spring_z * 0.5),
-            MAT_INDEX_DUNGEON_WALL, 0.018,
+            (side * (inner_radius + thickness * 0.5), center_y, spring_z * 0.5),
+            mat_index, 0.012,
         ))
 
-    segments = max(7, int(segment_count))
-    angle_step = math.pi / segments
+    segments = max(32, int(segment_count))
     center_radius = inner_radius + thickness * 0.5
-    segment_length = center_radius * angle_step + 0.025
+    front_y = center_y - depth * 0.5
+    back_y = center_y + depth * 0.5
+
+    def _arc_vertices(radius, y):
+        return [
+            bm.verts.new((
+                radius * math.cos(math.pi * index / segments),
+                y,
+                spring_z + radius * math.sin(math.pi * index / segments),
+            ))
+            for index in range(segments + 1)
+        ]
+
+    inner_front = _arc_vertices(inner_radius, front_y)
+    outer_front = _arc_vertices(outer_radius, front_y)
+    inner_back = _arc_vertices(inner_radius, back_y)
+    outer_back = _arc_vertices(outer_radius, back_y)
+
     for index in range(segments):
-        angle = (index + 0.5) * angle_step
-        faces.extend(create_beveled_box(
+        next_index = index + 1
+        arc_start = math.pi * index / segments * center_radius
+        arc_end = math.pi * next_index / segments * center_radius
+
+        faces.append(_create_uv_face(
             bm,
-            size=(segment_length, depth, thickness),
-            location=(
-                center_radius * math.cos(angle),
-                0.0,
-                spring_z + center_radius * math.sin(angle),
-            ),
-            rotation=(0.0, angle + math.pi * 0.5, 0.0),
-            mat_index=MAT_INDEX_DUNGEON_WALL,
-            bevel_amount=0.012,
+            [outer_front[index], outer_front[next_index],
+             inner_front[next_index], inner_front[index]],
+            [(arc_start, thickness), (arc_end, thickness),
+             (arc_end, 0.0), (arc_start, 0.0)],
+            mat_index,
+        ))
+        faces.append(_create_uv_face(
+            bm,
+            [outer_back[next_index], outer_back[index],
+             inner_back[index], inner_back[next_index]],
+            [(arc_end, thickness), (arc_start, thickness),
+             (arc_start, 0.0), (arc_end, 0.0)],
+            mat_index,
+        ))
+        faces.append(_create_uv_face(
+            bm,
+            [outer_front[index], outer_back[index],
+             outer_back[next_index], outer_front[next_index]],
+            [(arc_start, 0.0), (arc_start, depth),
+             (arc_end, depth), (arc_end, 0.0)],
+            mat_index, smooth=True,
+        ))
+        faces.append(_create_uv_face(
+            bm,
+            [inner_front[index], inner_front[next_index],
+             inner_back[next_index], inner_back[index]],
+            [(arc_start, 0.0), (arc_end, 0.0),
+             (arc_end, depth), (arc_start, depth)],
+            mat_index, smooth=True,
+        ))
+
+    for index in (0, segments):
+        faces.append(_create_uv_face(
+            bm,
+            [inner_front[index], inner_back[index],
+             outer_back[index], outer_front[index]],
+            [(0.0, 0.0), (0.0, depth),
+             (thickness, depth), (thickness, 0.0)],
+            mat_index,
         ))
     return faces, spring_z
 
 
 def build_dungeon_archway(bm, x, y, z_ground=0.0, ang=0.0,
                           opening_width=4.0, height=4.8,
-                          thickness=0.50, depth=0.85, segments=16):
-    """Grand freestanding stone arch with a broad, unobstructed passage."""
-    faces, _ = _build_stone_arch_frame(
+                          thickness=0.50, depth=0.85, segments=40):
+    """Grand freestanding stone arch with a smooth, broad passage."""
+    faces, _ = _build_smooth_arch_frame(
         bm, opening_width, height, thickness, depth, segments,
     )
     transform_faces(faces, _place(x, y, z_ground, ang))
@@ -254,9 +544,9 @@ def build_dungeon_archway(bm, x, y, z_ground=0.0, ang=0.0,
 
 def build_dungeon_doorway(bm, x, y, z_ground=0.0, ang=0.0,
                           opening_width=2.4, height=3.2,
-                          thickness=0.35, depth=0.50, segments=12):
-    """Smaller arched stone doorway with timber jambs and a threshold."""
-    faces, spring_z = _build_stone_arch_frame(
+                          thickness=0.35, depth=0.50, segments=36):
+    """Smaller smooth stone doorway with timber jambs and a threshold."""
+    faces, spring_z = _build_smooth_arch_frame(
         bm, opening_width, height, thickness, depth, segments,
     )
     for side in (-1.0, 1.0):
