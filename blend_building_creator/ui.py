@@ -901,8 +901,8 @@ class VIEW3D_PT_fantasy_building_furnishing(bpy.types.Panel):
                 icon='GRID',
             )
             test_grid.category = 'DUNGEON'
-            test_grid.columns = 4
-            test_grid.spacing = 5.0
+            test_grid.columns = 5
+            test_grid.spacing = 5.5
         if cat != 'ALL':
             box2.operator(
                 "building.export_prop_category_fbx",

@@ -495,11 +495,14 @@ def test_dungeon_kit():
     print("\n--- [TEST] Modular Dungeon Kit ---")
     from blend_building_creator.generator.accessories.prop_registry import list_props
     from blend_building_creator.generator.materials import (
+        MAT_INDEX_BONE,
+        MAT_INDEX_CANVAS,
         MAT_INDEX_CUT_STONE,
         MAT_INDEX_DUNGEON_BEAM,
         MAT_INDEX_DUNGEON_FLOOR,
         MAT_INDEX_DUNGEON_WALL,
         MAT_INDEX_DRIFTWOOD,
+        MAT_INDEX_GOLD,
         MAT_INDEX_ROPE,
     )
 
@@ -508,6 +511,18 @@ def test_dungeon_kit():
         'DUNGEON_STAIR', 'DUNGEON_PILLAR', 'DUNGEON_WALL_PANEL',
         'DUNGEON_PLATFORM', 'DUNGEON_WALKWAY', 'DUNGEON_FISH_RACK',
         'DUNGEON_HARPOON_RACK', 'DUNGEON_ARCHWAY', 'DUNGEON_DOORWAY',
+        'DUNGEON_BRAZIER', 'DUNGEON_CAGE', 'DUNGEON_CELL_GATE',
+        'DUNGEON_PIT_GRATE', 'DUNGEON_SPIKE_TRAP', 'DUNGEON_CHAIN_COIL',
+        'DUNGEON_WALL_LANTERN', 'DUNGEON_CHAIN_LANTERN',
+        'DUNGEON_CHANDELIER', 'DUNGEON_HAJFIN_BANNER',
+        'DUNGEON_GREAT_BOOKCASE', 'DUNGEON_BOOKSHELF', 'DUNGEON_BOOK_PILE',
+        'DUNGEON_TREASURE_CHEST', 'DUNGEON_GROG_CASKS',
+        'DUNGEON_HAJFIN_BARREL', 'DUNGEON_CARGO_CRATE', 'DUNGEON_SACK',
+        'DUNGEON_CLAY_URN', 'DUNGEON_COIN_STACK', 'DUNGEON_ROPE_COIL',
+        'DUNGEON_SHIP_ANCHOR', 'DUNGEON_WHALE_RIB_ARCH',
+        'DUNGEON_SHARK_JAW_TOTEM', 'DUNGEON_BENCH',
+        'DUNGEON_CANDLE_CLUSTER', 'DUNGEON_APOTHECARY_TABLE',
+        'DUNGEON_MAGIC_CAULDRON', 'DUNGEON_BOTTLE_CLUSTER',
     }
     assert {spec.key for spec in specs} == expected
 
@@ -525,7 +540,8 @@ def test_dungeon_kit():
         settings.export_category = 'DUNGEON'
         families = export_family_items(settings, None)
         assert families == [
-            ('ALL', 'All Dungeon Props', 'Export all nine pieces in the Dungeon kit')
+            ('ALL', 'All Dungeon Props',
+             f'Export all {len(expected)} pieces in the Dungeon kit')
         ]
     finally:
         settings.export_category = old_export_category
@@ -561,6 +577,9 @@ def test_dungeon_kit():
             MAT_INDEX_DUNGEON_WALL,
             MAT_INDEX_DRIFTWOOD,
             MAT_INDEX_ROPE,
+            MAT_INDEX_BONE,
+            MAT_INDEX_CANVAS,
+            MAT_INDEX_GOLD,
         }.issubset(materials)
     finally:
         bm.free()
@@ -569,7 +588,7 @@ def test_dungeon_kit():
     before = {obj.as_pointer() for obj in bpy.context.scene.objects}
     try:
         result = bpy.ops.building.create_all_props(
-            category='DUNGEON', columns=4, spacing=5.0)
+            category='DUNGEON', columns=5, spacing=5.5)
         assert 'FINISHED' in result
         created = [
             obj for obj in bpy.context.scene.objects

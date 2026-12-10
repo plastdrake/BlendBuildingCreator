@@ -200,7 +200,10 @@ def export_family_items(self, _context):
     from .presets import BUILDING_FAMILIES
 
     if self.export_category == 'DUNGEON':
-        return [('ALL', 'All Dungeon Props', 'Export all nine pieces in the Dungeon kit')]
+        from .generator.accessories.prop_registry import list_props
+        count = len(list_props('DUNGEON'))
+        return [('ALL', 'All Dungeon Props',
+                 f'Export all {count} pieces in the Dungeon kit')]
 
     faction = _export_faction_of(self)
     families = [

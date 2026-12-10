@@ -59,11 +59,14 @@ using the same modifier, transform, and Edge smoothing FBX settings.
 ### Modular cave-dungeon kit
 
 In **Interior Furnishing & Props**, choose the **Dungeon** category to create
-textured stair flights and pillars, framed stone wall panels, seamless platforms,
-a grand archway, an arched doorway, a suspended rope bridge, a spear rack, and
-the reused Hajfin fish-drying rack. These standalone pieces use the add-on's
-dungeon stone and timber materials, with grain-aligned wood UVs and the existing
-per-face UV mapping for the stone and nautical props.
+the expanded Hajfin cave-dungeon kit: modular stone stairs, pillars, archways,
+platforms and bridges; cages, barred gates, pit grates and spike traps; lanterns,
+braziers, a chandelier and candles; stocked bookcases, an apothecary table,
+cauldron, treasure chest, coin hoard, barrels, crates, sacks, clay jars, ropes,
+anchors, whale ribs, shark-jaw trophies and the fish-drying rack. The set reuses
+Hajfin driftwood, bone, iron, rope and nautical props alongside the dungeon stone
+and timber materials, with grain-aligned wood UVs and the existing per-face UV
+mapping for the stone, books and nautical props.
 Use **Testbake All Dungeon Props** to place the full set in a spaced test grid.
 Set the destination in **Exporting > Selected Scope > Export Directory**, then
 choose **Dungeon** in **Selected Scope > Category** and click **Export Selected
