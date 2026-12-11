@@ -495,6 +495,7 @@ def test_dungeon_kit():
     print("\n--- [TEST] Modular Dungeon Kit ---")
     from blend_building_creator.generator.accessories.prop_registry import list_props
     from blend_building_creator.generator.materials import (
+        MAT_INDEX_BANNER,
         MAT_INDEX_BONE,
         MAT_INDEX_CANVAS,
         MAT_INDEX_COAL,
@@ -503,19 +504,30 @@ def test_dungeon_kit():
         MAT_INDEX_DUNGEON_FLOOR,
         MAT_INDEX_DUNGEON_WALL,
         MAT_INDEX_DRIFTWOOD,
+        MAT_INDEX_FABRIC_RED,
+        MAT_INDEX_HAJFIN_TARP,
         MAT_INDEX_GOLD,
         MAT_INDEX_IRON,
         MAT_INDEX_LANTERN,
+        MAT_INDEX_PUMPKIN,
+        MAT_INDEX_ROUGH_STONE,
         MAT_INDEX_ROPE,
+        MAT_INDEX_SILVER,
         canonical_slot_index,
     )
 
     assert canonical_slot_index('M_Coal') == MAT_INDEX_COAL
+    assert (
+        canonical_slot_index('M_Building_Hajfin_Dungeon_Tarp')
+        == MAT_INDEX_HAJFIN_TARP
+    )
     specs = list_props('DUNGEON')
     expected = {
-        'DUNGEON_STAIR', 'DUNGEON_PILLAR', 'DUNGEON_WALL_PANEL',
+        'DUNGEON_STAIR', 'DUNGEON_TIMBER_STAIR',
+        'DUNGEON_PILLAR', 'DUNGEON_WALL_PANEL',
         'DUNGEON_HAJFIN_WALL', 'DUNGEON_HAJFIN_ARCH_WALL',
-        'DUNGEON_HAJFIN_DOOR_WALL', 'DUNGEON_HAJFIN_WINDOW_WALL',
+        'DUNGEON_HAJFIN_DOOR_WALL', 'DUNGEON_HAJFIN_DOOR',
+        'DUNGEON_HAJFIN_WINDOW_WALL',
         'DUNGEON_PLATFORM', 'DUNGEON_TIMBER_PLATFORM',
         'DUNGEON_WALKWAY', 'DUNGEON_FISH_RACK',
         'DUNGEON_HARPOON_RACK', 'DUNGEON_ARCHWAY', 'DUNGEON_DOORWAY',
@@ -523,6 +535,7 @@ def test_dungeon_kit():
         'DUNGEON_PIT_GRATE', 'DUNGEON_SPIKE_TRAP', 'DUNGEON_CHAIN_COIL',
         'DUNGEON_WALL_LANTERN', 'DUNGEON_CHAIN_LANTERN',
         'DUNGEON_CHANDELIER', 'DUNGEON_HAJFIN_BANNER',
+        'DUNGEON_CAMP_AWNING', 'DUNGEON_REEF_CLUSTER',
         'DUNGEON_GREAT_BOOKCASE', 'DUNGEON_BOOKSHELF', 'DUNGEON_BOOK_PILE',
         'DUNGEON_TREASURE_CHEST', 'DUNGEON_GROG_CASKS',
         'DUNGEON_HAJFIN_BARREL', 'DUNGEON_CARGO_CRATE', 'DUNGEON_SACK',
@@ -545,6 +558,11 @@ def test_dungeon_kit():
         setup_building_material_slots(coal_test_obj, settings)
         assert len(coal_test_mesh.materials) > MAT_INDEX_COAL
         assert coal_test_mesh.materials[MAT_INDEX_COAL].name == "M_Coal"
+        assert len(coal_test_mesh.materials) > MAT_INDEX_HAJFIN_TARP
+        assert (
+            coal_test_mesh.materials[MAT_INDEX_HAJFIN_TARP].name
+            == "M_Building_Hajfin_Dungeon_Tarp"
+        )
     finally:
         bpy.data.objects.remove(coal_test_obj, do_unlink=True)
         bpy.data.meshes.remove(coal_test_mesh)
@@ -602,6 +620,7 @@ def test_dungeon_kit():
                 'DUNGEON_WALL_PANEL', 'DUNGEON_HAJFIN_ARCH_WALL',
                 'DUNGEON_HAJFIN_WINDOW_WALL', 'DUNGEON_PLATFORM',
                 'DUNGEON_TIMBER_PLATFORM',
+                'DUNGEON_HAJFIN_DOOR', 'DUNGEON_TIMBER_STAIR',
                 'DUNGEON_PIT_GRATE', 'DUNGEON_SPIKE_TRAP',
                 'DUNGEON_WHALE_SKULL_GATE',
             }:
@@ -671,6 +690,41 @@ def test_dungeon_kit():
                 assert MAT_INDEX_ROPE in {
                     face.material_index for face in new_faces
                 }, "The coursed Hajfin pillar should have rope lashings"
+            if spec.key == 'DUNGEON_HAJFIN_DOOR':
+                door_materials = {face.material_index for face in new_faces}
+                assert MAT_INDEX_DRIFTWOOD in door_materials
+                assert MAT_INDEX_IRON in door_materials
+                assert MAT_INDEX_SILVER in door_materials, (
+                    "The door should have visible silvered rivets and a ring pull"
+                )
+            if spec.key == 'DUNGEON_TIMBER_STAIR':
+                treads = {
+                    round(face.calc_center_median().z, 3)
+                    for face in new_faces
+                    if face.material_index == MAT_INDEX_DUNGEON_BEAM
+                    and face.normal.z > 0.99
+                }
+                assert len(treads) >= 7, (
+                    "The Hajfin stair should have seven separate plank treads"
+                )
+            if spec.key == 'DUNGEON_HAJFIN_BANNER':
+                banner_materials = {face.material_index for face in new_faces}
+                assert MAT_INDEX_BANNER in banner_materials
+                assert MAT_INDEX_CANVAS not in banner_materials, (
+                    "The Hajfin standard should use its painted shark-banner material"
+                )
+            if spec.key == 'DUNGEON_CAMP_AWNING':
+                awning_materials = {face.material_index for face in new_faces}
+                assert MAT_INDEX_HAJFIN_TARP in awning_materials
+                assert MAT_INDEX_DUNGEON_FLOOR in awning_materials
+                assert MAT_INDEX_ROPE in awning_materials
+            if spec.key == 'DUNGEON_REEF_CLUSTER':
+                reef_materials = {face.material_index for face in new_faces}
+                assert {
+                    MAT_INDEX_BONE, MAT_INDEX_FABRIC_RED,
+                    MAT_INDEX_PUMPKIN, MAT_INDEX_ROUGH_STONE,
+                    MAT_INDEX_SILVER,
+                }.issubset(reef_materials)
             if spec.key == 'DUNGEON_STAIR':
                 stair_verts = [
                     vert.co for face in new_faces for vert in face.verts

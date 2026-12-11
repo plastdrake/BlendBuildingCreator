@@ -66,7 +66,7 @@ def _load_image_texture(tree, filename, coord, loc_x=-800, loc_y=120, scale=(1.0
     return tex_node
 
 # ---------------------------------------------------------------------------
-# Material slot index constants (30 canonical slots for UE optimization)
+# Material slot index constants for UE-compatible material reuse.
 # ---------------------------------------------------------------------------
 MAT_INDEX_STONE        = 0
 MAT_INDEX_PLASTER      = 1
@@ -137,6 +137,7 @@ MAT_INDEX_PAINTED_PLANKS_BLUE = 57
 MAT_INDEX_SALVAGED_PLANKS = 58
 MAT_INDEX_COPPER = 59
 MAT_INDEX_COAL = 60
+MAT_INDEX_HAJFIN_TARP = 61
 
 
 # ---------------------------------------------------------------------------
@@ -3374,7 +3375,7 @@ def _procedural_bone_shingles(name="M_Building_Bone_Shingles", color=None):
 
 def setup_building_material_slots(obj, props):
     """
-    Populates all 30 canonical material slots on obj.
+    Populates all canonical material slots on obj.
     Slot indices match MAT_INDEX_* constants.
     Material names are generic and consistent across all tiers (no _T1, _T2, etc.)
     for seamless, reusable master materials in Unreal Engine.
@@ -3636,6 +3637,11 @@ def setup_building_material_slots(obj, props):
     else:
         mat_tarp = getattr(props, 'custom_tarp', None) or create_stylized_tarp("M_Building_Tarp")
 
+    mat_hajfin_tarp = create_stylized_hajfin_tarp(
+        "M_Building_Hajfin_Dungeon_Tarp",
+        color=(0.20, 0.44, 0.80, 1.0),
+    )
+
     # 21. Clay / Terracotta (clay_diffuse.png) - earthenware jars, pots and urns
     mat_clay = getattr(props, 'custom_clay', None) or create_stylized_clay("M_Building_Clay")
 
@@ -3802,6 +3808,7 @@ def setup_building_material_slots(obj, props):
         mat_salvaged_planks, # 58 MAT_INDEX_SALVAGED_PLANKS
         mat_iron,            # 59 MAT_INDEX_COPPER placeholder; Hajfin replaces it
         mat_coal,            # 60 MAT_INDEX_COAL
+        mat_hajfin_tarp,     # 61 MAT_INDEX_HAJFIN_TARP
     ]
     obj.data.materials.clear()
     for m in required_mats:
@@ -3875,6 +3882,7 @@ CANONICAL_SLOT_NAMES = (
     "M_Building_Salvaged_Planks", # 58
     "M_Building_Copper",        # 59
     "M_Coal",                   # 60
+    "M_Building_Hajfin_Dungeon_Tarp",  # 61
 )
 
 

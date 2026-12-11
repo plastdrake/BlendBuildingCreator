@@ -2,19 +2,25 @@
 
 import math
 
+import bmesh
 from mathutils import Matrix, Vector
 
 from ..materials import (
     MAT_INDEX_BONE,
-    MAT_INDEX_CANVAS,
+    MAT_INDEX_BANNER,
     MAT_INDEX_COAL,
     MAT_INDEX_DUNGEON_BEAM,
     MAT_INDEX_DUNGEON_FLOOR,
     MAT_INDEX_DUNGEON_WALL,
     MAT_INDEX_DRIFTWOOD,
     MAT_INDEX_GOLD,
+    MAT_INDEX_HAJFIN_TARP,
     MAT_INDEX_IRON,
+    MAT_INDEX_FABRIC_RED,
+    MAT_INDEX_PUMPKIN,
+    MAT_INDEX_ROUGH_STONE,
     MAT_INDEX_ROPE,
+    MAT_INDEX_SILVER,
 )
 from ..mesh_utils import (
     create_beveled_box,
@@ -27,10 +33,10 @@ from ..uv_utils import timber_box
 from .hajfin_props import _place, _stamp_meshdata, build_whale_rib_arch
 
 
-def _box(bm, size, location, mat_index, bevel=0.015):
+def _box(bm, size, location, mat_index, bevel=0.015, rotation=(0.0, 0.0, 0.0)):
     return create_beveled_box(
         bm, size=size, location=location,
-        mat_index=mat_index, bevel_amount=bevel,
+        rotation=rotation, mat_index=mat_index, bevel_amount=bevel,
     )
 
 
@@ -40,6 +46,20 @@ def _beam(bm, size, location, long_axis=0, rotation=(0.0, 0.0, 0.0),
         bm, size=size, location=location, rotation=rotation,
         mat_index=MAT_INDEX_DUNGEON_BEAM, bevel_amount=bevel_amount,
         long_axis=long_axis,
+    )
+
+
+def _beam_between(bm, start, end, width, mat_index=MAT_INDEX_DUNGEON_BEAM):
+    p0, p1 = Vector(start), Vector(end)
+    axis = p1 - p0
+    if axis.length < 1e-6:
+        return []
+    return timber_box(
+        bm, size=(axis.length, width, width),
+        location=(p0 + p1) * 0.5,
+        rotation=axis.to_track_quat('X', 'Z').to_euler(),
+        mat_index=mat_index, bevel_amount=min(0.018, width * 0.12),
+        long_axis=0,
     )
 
 
@@ -126,12 +146,33 @@ def build_dungeon_pillar(bm, x, y, z_ground=0.0, ang=0.0,
 
 def build_dungeon_wall_panel(bm, x, y, z_ground=0.0, ang=0.0,
                              width=3.0, height=3.0, thickness=0.42):
-    """A clean textured wall slab with a simple exposed timber frame."""
+    """Block-faced stone panel in a stout timber frame."""
     faces = []
     faces.extend(_box(
         bm, (width, thickness, height),
         (0.0, 0.0, height * 0.5), MAT_INDEX_DUNGEON_WALL, 0.018,
     ))
+
+    rows = max(4, int(height / 0.48))
+    columns = max(4, int(width / 0.62))
+    cell_width = width / columns
+    course_height = (height - 0.20) / rows
+    front_y = -thickness * 0.5 - 0.028
+    for row in range(rows):
+        z0 = 0.10 + row * course_height
+        z1 = z0 + course_height
+        offset = cell_width * 0.5 if row % 2 else 0.0
+        for column in range(-1, columns + 1):
+            x0 = -width * 0.5 + column * cell_width + offset
+            x1 = x0 + cell_width
+            x0, x1 = max(-width * 0.5, x0), min(width * 0.5, x1)
+            if x1 - x0 < 0.12:
+                continue
+            faces.extend(_box(
+                bm, (x1 - x0 - 0.035, 0.055, course_height - 0.035),
+                ((x0 + x1) * 0.5, front_y, (z0 + z1) * 0.5),
+                MAT_INDEX_DUNGEON_WALL, 0.025,
+            ))
 
     frame_depth = 0.10
     frame_y = -thickness * 0.5 - frame_depth * 0.5 - 0.006
@@ -198,7 +239,7 @@ def _add_hajfin_wall_frame(bm, width, height, thickness,
                     location=(post_x + rivet_side * 0.075,
                               plate_y - 0.022, z),
                     rotation=(math.pi * 0.5, 0.0, 0.0),
-                    mat_index=MAT_INDEX_IRON,
+                    mat_index=MAT_INDEX_SILVER,
                 ))
 
     if not bottom_open and opening_width is None:
@@ -250,6 +291,11 @@ def build_dungeon_timber_platform(bm, x, y, z_ground=0.0, ang=0.0,
                 bm, (leg_size, leg_size, support_height),
                 (px, py, support_height * 0.5), long_axis=2,
             ))
+            brace_end_x = side_x * max(0.20, leg_x - 0.42)
+            faces.extend(_beam_between(
+                bm, (px, py, 0.13),
+                (brace_end_x, py, support_height - 0.17), 0.11,
+            ))
             plate_y = py + side_y * (leg_size * 0.5 + 0.025)
             faces.extend(_box(
                 bm, (leg_size + 0.08, 0.035, 0.14),
@@ -263,7 +309,7 @@ def build_dungeon_timber_platform(bm, x, y, z_ground=0.0, ang=0.0,
                               plate_y + side_y * 0.04,
                               support_height - 0.12),
                     rotation=(math.pi * 0.5, 0.0, 0.0),
-                    mat_index=MAT_INDEX_IRON,
+                    mat_index=MAT_INDEX_SILVER,
                 ))
 
     for side_y in (-1.0, 1.0):
@@ -283,6 +329,72 @@ def build_dungeon_timber_platform(bm, x, y, z_ground=0.0, ang=0.0,
             location=(0.0, plank_y, height - deck_thickness * 0.5),
             mat_index=MAT_INDEX_DUNGEON_BEAM,
             bevel_amount=0.012, long_axis=0,
+        ))
+
+    transform_faces(faces, _place(x, y, z_ground, ang))
+    return faces
+
+
+def build_dungeon_timber_stair(bm, x, y, z_ground=0.0, ang=0.0,
+                               width=1.8, depth=2.4, rise=1.55, steps=7):
+    """Open-riser Hajfin stair with plank treads, braced stringers and handrails."""
+    faces = []
+    steps = max(4, int(steps))
+    tread_depth = depth / steps
+    tread_rise = rise / steps
+    half_width = width * 0.5
+
+    for side in (-1.0, 1.0):
+        x_pos = side * (half_width - 0.09)
+        faces.extend(_beam_between(
+            bm, (x_pos, -depth * 0.5, 0.12),
+            (x_pos, depth * 0.5, rise + 0.06), 0.16,
+        ))
+        for post_y, post_z in (
+            (-depth * 0.5, 0.12),
+            (depth * 0.5, rise + 0.06),
+        ):
+            post_h = 0.72
+            faces.extend(_beam(
+                bm, (0.13, 0.15, post_h),
+                (x_pos, post_y, post_z + post_h * 0.5), long_axis=2,
+            ))
+            for wrap in (-0.045, 0.0, 0.045):
+                faces.extend(create_torus_ring(
+                    bm,
+                    location=(x_pos, post_y, post_z + 0.43 + wrap),
+                    major_radius=0.105, minor_radius=0.018,
+                    major_segments=12, minor_segments=6,
+                    mat_index=MAT_INDEX_ROPE,
+                ))
+
+    for index in range(steps):
+        tread_y = -depth * 0.5 + (index + 0.5) * tread_depth
+        tread_z = (index + 1) * tread_rise
+        faces.extend(timber_box(
+            bm, size=(width - 0.20, tread_depth * 0.94, 0.12),
+            location=(0.0, tread_y, tread_z),
+            mat_index=MAT_INDEX_DUNGEON_BEAM,
+            bevel_amount=0.014, long_axis=0,
+        ))
+        for side in (-1.0, 1.0):
+            faces.extend(create_cylinder(
+                bm, radius=0.025, height=0.035, segments=8,
+                location=(side * (half_width - 0.22),
+                          tread_y - tread_depth * 0.43,
+                          tread_z + 0.065),
+                rotation=(math.pi * 0.5, 0.0, 0.0),
+                mat_index=MAT_INDEX_SILVER,
+            ))
+
+    rail_start_z = 0.12 + 0.62
+    rail_end_z = rise + 0.06 + 0.62
+    for side in (-1.0, 1.0):
+        faces.extend(_beam_between(
+            bm,
+            (side * (half_width - 0.09), -depth * 0.5, rail_start_z),
+            (side * (half_width - 0.09), depth * 0.5, rail_end_z),
+            0.11,
         ))
 
     transform_faces(faces, _place(x, y, z_ground, ang))
@@ -384,6 +496,74 @@ def build_dungeon_hajfin_door_wall(bm, x, y, z_ground=0.0, ang=0.0,
         bm, width, height, thickness,
         opening_width=opening_width, bottom_open=True,
     ))
+    transform_faces(faces, _place(x, y, z_ground, ang))
+    return faces
+
+
+def build_dungeon_hajfin_door(bm, x, y, z_ground=0.0, ang=0.0,
+                              width=1.75, height=2.8, thickness=0.16,
+                              plank_count=5):
+    """Separate plank-built Hajfin door with cross-bracing and forged hardware."""
+    faces = []
+    width = max(0.9, float(width))
+    height = max(1.6, float(height))
+    plank_count = max(3, int(plank_count))
+    gap = 0.018
+    plank_width = (width - gap * (plank_count - 1)) / plank_count
+
+    for index in range(plank_count):
+        plank_x = -width * 0.5 + plank_width * 0.5 + index * (plank_width + gap)
+        faces.extend(timber_box(
+            bm, size=(plank_width, thickness, height - 0.06),
+            location=(plank_x, 0.0, (height - 0.06) * 0.5),
+            mat_index=MAT_INDEX_DRIFTWOOD,
+            bevel_amount=0.012, long_axis=2,
+        ))
+
+    for z in (0.16, height - 0.16):
+        faces.extend(_beam(
+            bm, (width + 0.12, thickness + 0.06, 0.18),
+            (0.0, -0.015, z), long_axis=0,
+        ))
+    for side in (-1.0, 1.0):
+        faces.extend(_beam(
+            bm, (0.16, thickness + 0.06, height),
+            (side * (width * 0.5 - 0.04), -0.015, height * 0.5),
+            long_axis=2,
+        ))
+    faces.extend(_beam_between(
+        bm, (-width * 0.38, -thickness * 0.5 - 0.07, 0.28),
+        (width * 0.38, -thickness * 0.5 - 0.07, height - 0.28), 0.11,
+    ))
+
+    plate_y = -thickness * 0.5 - 0.115
+    for z in (0.24, height - 0.24):
+        faces.extend(_box(
+            bm, (width + 0.06, 0.045, 0.13),
+            (0.0, plate_y, z), MAT_INDEX_IRON, 0.01,
+        ))
+        for side in (-1.0, -0.35, 0.35, 1.0):
+            faces.extend(create_cylinder(
+                bm, radius=0.028, height=0.04, segments=8,
+                location=(side * width * 0.39, plate_y - 0.026, z),
+                rotation=(math.pi * 0.5, 0.0, 0.0),
+                mat_index=MAT_INDEX_SILVER,
+            ))
+
+    handle_x = width * 0.31
+    faces.extend(_box(
+        bm, (0.10, 0.045, 0.20), (handle_x, plate_y - 0.015, height * 0.48),
+        MAT_INDEX_IRON, 0.008,
+    ))
+    faces.extend(create_torus_ring(
+        bm,
+        location=(handle_x, plate_y - 0.055, height * 0.44),
+        rotation=(math.pi * 0.5, 0.0, 0.0),
+        major_radius=0.065, minor_radius=0.014,
+        major_segments=12, minor_segments=6,
+        mat_index=MAT_INDEX_SILVER,
+    ))
+
     transform_faces(faces, _place(x, y, z_ground, ang))
     return faces
 
@@ -527,6 +707,33 @@ def _create_uv_face(bm, vertices, uv_coords, mat_index, smooth=False):
     return face
 
 
+def _scalloped_fabric_panel(bm, start, end, drop, scallop_depth,
+                            mat_index, reverse=False, segments=4):
+    start, end = Vector(start), Vector(end)
+    top = [
+        bm.verts.new(start.lerp(end, step / segments))
+        for step in range(segments + 1)
+    ]
+    bottom = []
+    for step in range(segments + 1):
+        t = step / segments
+        point = start.lerp(end, t)
+        point.z -= drop + scallop_depth * math.sin(math.pi * t)
+        bottom.append(bm.verts.new(point))
+
+    faces = []
+    for step in range(segments):
+        u0, u1 = step / segments, (step + 1) / segments
+        vertices = (top[step], top[step + 1],
+                    bottom[step + 1], bottom[step])
+        uv_coords = ((u0, 1.0), (u1, 1.0), (u1, 0.0), (u0, 0.0))
+        if reverse:
+            vertices = tuple(reversed(vertices))
+            uv_coords = tuple(reversed(uv_coords))
+        faces.append(_create_uv_face(bm, vertices, uv_coords, mat_index))
+    return faces
+
+
 def _build_smooth_arch_frame(bm, opening_width, total_height, thickness,
                              depth, segment_count, mat_index=MAT_INDEX_DUNGEON_WALL,
                              center_y=0.0):
@@ -615,6 +822,37 @@ def _build_smooth_arch_frame(bm, opening_width, total_height, thickness,
              (arc_end, depth), (arc_start, depth)],
             mat_index, smooth=True,
         ))
+
+    block_count = max(6, int(math.pi * center_radius / max(0.65, thickness * 1.35)))
+    for index in range(block_count):
+        angle = math.pi * (index + 0.5) / block_count
+        block_length = (
+            2.0 * center_radius * math.sin(math.pi / (2.0 * block_count))
+            - 0.035
+        )
+        center = (
+            center_radius * math.cos(angle),
+            center_y,
+            spring_z + center_radius * math.sin(angle),
+        )
+        faces.extend(_box(
+            bm, (block_length, depth - 0.035, thickness * 0.92),
+            center, mat_index, min(0.035, thickness * 0.08),
+            rotation=(0.0, -angle - math.pi * 0.5, 0.0),
+        ))
+
+    support_courses = max(2, int(spring_z / 0.70))
+    support_course_height = spring_z / support_courses
+    for side in (-1.0, 1.0):
+        for course in range(support_courses):
+            faces.extend(_box(
+                bm,
+                (thickness * 0.92, depth - 0.035,
+                 support_course_height - 0.035),
+                (side * center_radius, center_y,
+                 (course + 0.5) * support_course_height),
+                mat_index, min(0.035, thickness * 0.08),
+            ))
 
     return faces, spring_z
 
@@ -1136,7 +1374,7 @@ def build_dungeon_treasure_chest(bm, x, y, z_ground=0.0, ang=0.0):
 
 
 def build_dungeon_hajfin_banner(bm, x, y, z_ground=0.0, ang=0.0):
-    """Canvas cave standard with a carved driftwood pole and a bone-fin crest."""
+    """Torn-edged Hajfin shark standard with a textured emblem and timber spar."""
     faces = []
     pole_h = 2.85
     faces.extend(_beam(
@@ -1146,29 +1384,285 @@ def build_dungeon_hajfin_banner(bm, x, y, z_ground=0.0, ang=0.0):
     faces.extend(_beam(
         bm, (1.45, 0.10, 0.10), (0.62, 0.0, 2.54), long_axis=0,
     ))
-    faces.extend(_box(
-        bm, (1.18, 0.035, 1.42), (0.60, -0.015, 1.73),
-        MAT_INDEX_CANVAS, 0.006,
+    banner_x0, banner_x1 = 0.03, 1.21
+    banner_z0, banner_z1 = 1.02, 2.44
+    front = [
+        bm.verts.new((banner_x0, -0.045, banner_z0)),
+        bm.verts.new((banner_x1, -0.045, banner_z0)),
+        bm.verts.new((banner_x1, -0.045, banner_z1)),
+        bm.verts.new((banner_x0, -0.045, banner_z1)),
+    ]
+    back = [
+        bm.verts.new((banner_x0, 0.015, banner_z0)),
+        bm.verts.new((banner_x1, 0.015, banner_z0)),
+        bm.verts.new((banner_x1, 0.015, banner_z1)),
+        bm.verts.new((banner_x0, 0.015, banner_z1)),
+    ]
+    faces.append(_create_uv_face(
+        bm, front, ((0, 0), (1, 0), (1, 1), (0, 1)), MAT_INDEX_BANNER,
     ))
-    faces.extend(create_beveled_box(
-        bm, size=(0.065, 0.035, 0.48),
-        location=(0.60, -0.045, 1.75),
-        mat_index=MAT_INDEX_BONE, bevel_amount=0.006,
+    faces.append(_create_uv_face(
+        bm, list(reversed(back)), ((0, 1), (1, 1), (1, 0), (0, 0)),
+        MAT_INDEX_BANNER,
+    ))
+    for tie_x in (banner_x0 + 0.08, banner_x1 - 0.08):
+        faces.extend(create_torus_ring(
+            bm, location=(tie_x, 0.0, 2.54),
+            rotation=(0.0, math.pi * 0.5, 0.0),
+            major_radius=0.075, minor_radius=0.018,
+            major_segments=12, minor_segments=6,
+            mat_index=MAT_INDEX_ROPE,
+        ))
+    for side in (-1.0, 1.0):
+        faces.extend(create_cone(
+            bm, radius1=0.10, radius2=0.0, height=0.28, segments=6,
+            location=(side * 0.08 + (1.16 if side > 0 else 0.0), 0.0, 2.54),
+            rotation=(0.0, side * math.pi * 0.5, 0.0),
+            mat_index=MAT_INDEX_DRIFTWOOD,
+        ))
+    transform_faces(faces, _place(x, y, z_ground, ang))
+    return faces
+
+
+def build_dungeon_camp_awning(bm, x, y, z_ground=0.0, ang=0.0,
+                              width=3.0, length=4.2, height=2.35):
+    """Open-sided Hajfin market canopy with a sagging sailcloth roof and guy ropes."""
+    faces = []
+    half_w, half_l = width * 0.5, length * 0.5
+    eave_z = height - 0.38
+    ridge_z = height + 0.12
+    post_y = (-half_l + 0.16, 0.0, half_l - 0.16)
+
+    for side in (-1.0, 1.0):
+        for post_y_pos in post_y:
+            px = side * (half_w - 0.12)
+            faces.extend(_box(
+                bm, (0.38, 0.38, 0.20),
+                (px, post_y_pos, 0.10), MAT_INDEX_DUNGEON_FLOOR, 0.035,
+            ))
+            faces.extend(_beam(
+                bm, (0.14, 0.14, eave_z - 0.16),
+                (px, post_y_pos, (eave_z - 0.16) * 0.5 + 0.16),
+                long_axis=2,
+            ))
+            faces.extend(_beam(
+                bm, (0.18, 0.18, 0.12),
+                (px, post_y_pos, eave_z - 0.02), long_axis=2,
+            ))
+            for wrap in (-0.045, 0.0, 0.045):
+                faces.extend(create_torus_ring(
+                    bm,
+                    location=(px, post_y_pos, eave_z - 0.14 + wrap),
+                    major_radius=0.115, minor_radius=0.022,
+                    major_segments=12, minor_segments=6,
+                    mat_index=MAT_INDEX_ROPE,
+                ))
+
+    faces.extend(_beam_between(
+        bm, (0.0, -half_l, ridge_z), (0.0, half_l, ridge_z), 0.14,
     ))
     for side in (-1.0, 1.0):
-        faces.extend(create_beveled_box(
-            bm, size=(0.065, 0.035, 0.48),
-            location=(0.60 + side * 0.16, -0.045, 1.71),
-            rotation=(0.0, side * 0.55, 0.0),
-            mat_index=MAT_INDEX_BONE, bevel_amount=0.006,
+        faces.extend(_beam_between(
+            bm, (side * (half_w - 0.12), -half_l, eave_z),
+            (side * (half_w - 0.12), half_l, eave_z), 0.12,
         ))
-        for tooth in range(3):
-            tooth_x = 0.60 + side * (0.12 + tooth * 0.09)
-            faces.extend(create_cone(
-                bm, radius1=0.028, radius2=0.0, height=0.11, segments=5,
-                location=(tooth_x, -0.05, 1.51),
-                rotation=(math.pi, 0.0, 0.0), mat_index=MAT_INDEX_BONE,
+
+    y_samples = (-half_l, -half_l * 0.34, half_l * 0.34, half_l)
+    sag_samples = (0.0, -0.10, -0.10, 0.0)
+    for side in (-1.0, 1.0):
+        for strip in range(len(y_samples) - 1):
+            y0, y1 = y_samples[strip], y_samples[strip + 1]
+            sag0, sag1 = sag_samples[strip], sag_samples[strip + 1]
+            edge_x = side * (half_w + 0.16)
+            ridge = [
+                bm.verts.new((0.0, y0, ridge_z + sag0)),
+                bm.verts.new((0.0, y1, ridge_z + sag1)),
+            ]
+            edge = [
+                bm.verts.new((edge_x, y0, eave_z + sag0 - 0.08)),
+                bm.verts.new((edge_x, y1, eave_z + sag1 - 0.08)),
+            ]
+            if side < 0:
+                vertices = (edge[0], ridge[0], ridge[1], edge[1])
+            else:
+                vertices = (ridge[0], edge[0], edge[1], ridge[1])
+            uv0 = strip / (len(y_samples) - 1)
+            uv1 = (strip + 1) / (len(y_samples) - 1)
+            faces.append(_create_uv_face(
+                bm, vertices, ((0, uv0), (1, uv0), (1, uv1), (0, uv1)),
+                MAT_INDEX_HAJFIN_TARP,
             ))
+
+    valance_samples = [
+        half_l * step / 3.0
+        for step in range(-3, 4)
+    ]
+    for side in (-1.0, 1.0):
+        x = side * (half_w + 0.17)
+        for y0, y1 in zip(valance_samples, valance_samples[1:]):
+            z0 = eave_z - (0.10 if abs(y0) < half_l else 0.0)
+            z1 = eave_z - (0.10 if abs(y1) < half_l else 0.0)
+            faces.extend(_scalloped_fabric_panel(
+                bm, (x, y0, z0 - 0.08), (x, y1, z1 - 0.08),
+                drop=0.22, scallop_depth=0.08,
+                mat_index=MAT_INDEX_HAJFIN_TARP, reverse=side > 0.0,
+            ))
+
+    end_x_samples = (-half_w - 0.16, -half_w * 0.5, 0.0,
+                     half_w * 0.5, half_w + 0.16)
+
+    def canopy_edge_height(x):
+        edge_fraction = min(1.0, abs(x) / (half_w + 0.16))
+        return eave_z + (ridge_z - eave_z) * (1.0 - edge_fraction)
+
+    for end_y in (-half_l - 0.01, half_l + 0.01):
+        for x0, x1 in zip(end_x_samples, end_x_samples[1:]):
+            z0 = canopy_edge_height(x0)
+            z1 = canopy_edge_height(x1)
+            faces.extend(_scalloped_fabric_panel(
+                bm, (x0, end_y, z0), (x1, end_y, z1),
+                drop=0.24, scallop_depth=0.14,
+                mat_index=MAT_INDEX_HAJFIN_TARP, reverse=end_y < 0.0,
+            ))
+
+    for side in (-1.0, 1.0):
+        for post_y_pos in (post_y[0], post_y[-1]):
+            stake_x = side * (half_w + 0.72)
+            stake_y = post_y_pos + (0.28 if post_y_pos > 0 else -0.28)
+            faces.extend(create_cone(
+                bm, radius1=0.10, radius2=0.025, height=0.36, segments=6,
+                location=(stake_x, stake_y, 0.18),
+                mat_index=MAT_INDEX_DRIFTWOOD,
+            ))
+            faces.extend(_beam_between(
+                bm,
+                (side * (half_w - 0.12), post_y_pos, eave_z - 0.10),
+                (stake_x, stake_y, 0.32), 0.035, MAT_INDEX_ROPE,
+            ))
+
+    transform_faces(faces, _place(x, y, z_ground, ang))
+    return faces
+
+
+def build_dungeon_reef_cluster(bm, x, y, z_ground=0.0, ang=0.0, scale=1.0):
+    """Reef rubble dressed with coral branches, barnacles and an open pearl shell."""
+    scale = max(0.25, float(scale))
+    faces = []
+    rock_specs = (
+        ((-0.42, 0.08, 0.25), (1.15, 0.72, 0.48), -0.10),
+        ((0.35, 0.12, 0.28), (0.86, 0.70, 0.54), 0.12),
+        ((-0.05, 0.16, 0.48), (0.64, 0.62, 0.52), -0.18),
+    )
+    for location, size, rotation in rock_specs:
+        faces.extend(create_beveled_box(
+            bm, size=tuple(value * scale for value in size),
+            location=tuple(value * scale for value in location),
+            rotation=(0.0, 0.0, rotation),
+            mat_index=MAT_INDEX_ROUGH_STONE, bevel_amount=0.10 * scale,
+        ))
+
+    def branch(start, end, radius, material):
+        axis = Vector(end) - Vector(start)
+        if axis.length < 1e-5:
+            return []
+        branch_faces = create_cone(
+            bm,             radius1=radius * scale, radius2=radius * 0.78 * scale,
+            height=axis.length * scale, segments=12,
+            location=(Vector(start) + Vector(end)) * 0.5 * scale,
+            rotation=axis.to_track_quat('Z', 'Y').to_euler(),
+            mat_index=material,
+        )
+        tip = Vector(end) * scale
+        face_count = len(bm.faces)
+        sphere = bmesh.ops.create_icosphere(
+            bm, subdivisions=2, radius=radius * 0.78 * scale,
+        )
+        for vertex in sphere["verts"]:
+            vertex.co += tip
+        uv_layer = bm.loops.layers.uv.verify()
+        sphere_faces = list(bm.faces)[face_count:]
+        for face in sphere_faces:
+            face.material_index = material
+            face.tag = True
+            for loop in face.loops:
+                normal = (loop.vert.co - tip).normalized()
+                loop[uv_layer].uv = Vector((
+                    0.5 + math.atan2(normal.y, normal.x) / (2.0 * math.pi),
+                    0.5 + math.asin(max(-1.0, min(1.0, normal.z))) / math.pi,
+                ))
+        branch_faces.extend(sphere_faces)
+        return branch_faces
+
+    orange_base = (-0.48, -0.02, 0.48)
+    orange_mid = (-0.54, -0.03, 0.95)
+    orange_tip = (-0.60, -0.02, 1.42)
+    faces.extend(branch(orange_base, orange_mid, 0.13, MAT_INDEX_PUMPKIN))
+    faces.extend(branch(orange_mid, orange_tip, 0.10, MAT_INDEX_PUMPKIN))
+    for start, end in (
+        (orange_mid, (-0.88, -0.03, 1.18)),
+        (orange_mid, (-0.24, -0.02, 1.23)),
+        ((-0.60, -0.02, 1.08), (-0.86, -0.02, 1.34)),
+    ):
+        faces.extend(branch(start, end, 0.085, MAT_INDEX_PUMPKIN))
+
+    red_base = (0.45, -0.04, 0.48)
+    red_mid = (0.47, -0.06, 0.92)
+    faces.extend(branch(red_base, red_mid, 0.12, MAT_INDEX_FABRIC_RED))
+    for end in (
+        (0.16, -0.06, 1.22), (0.30, -0.06, 1.42),
+        (0.66, -0.06, 1.20), (0.78, -0.06, 1.42),
+    ):
+        faces.extend(branch(red_mid, end, 0.08, MAT_INDEX_FABRIC_RED))
+
+    barnacles = (
+        (-0.82, -0.28, 0.46), (-0.56, -0.33, 0.58),
+        (-0.23, -0.29, 0.48), (0.04, -0.31, 0.66),
+        (0.32, -0.30, 0.56), (0.62, -0.26, 0.45),
+        (0.82, -0.24, 0.48),
+    )
+    for barnacle_x, barnacle_y, barnacle_z in barnacles:
+        center = (barnacle_x * scale, barnacle_y * scale, barnacle_z * scale)
+        faces.extend(create_torus_ring(
+            bm, location=(center[0], center[1] - 0.025 * scale, center[2]),
+            major_radius=0.072 * scale, minor_radius=0.022 * scale,
+            major_segments=12, minor_segments=6,
+            rotation=(math.pi * 0.5, 0.0, 0.0),
+            mat_index=MAT_INDEX_BONE,
+        ))
+        faces.extend(create_cylinder(
+            bm, radius=0.042 * scale, height=0.035 * scale, segments=10,
+            location=(center[0], center[1] - 0.025 * scale, center[2]),
+            rotation=(math.pi * 0.5, 0.0, 0.0),
+            mat_index=MAT_INDEX_SILVER,
+        ))
+
+    shell_x, shell_y = 0.88 * scale, -0.26 * scale
+    for half in (-1.0, 1.0):
+        shell_vertices = []
+        for index in range(7):
+            t = index / 6.0
+            px = shell_x + (t - 0.5) * 0.52 * scale
+            py = shell_y + half * (0.12 + 0.12 * math.sin(t * math.pi)) * scale
+            pz = 0.12 * scale + (1.0 - t) * 0.10 * scale
+            shell_vertices.append(bm.verts.new((px, py, pz)))
+        hinge = bm.verts.new((shell_x, shell_y - half * 0.08 * scale, 0.10 * scale))
+        for index in range(6):
+            face_vertices = (
+                hinge, shell_vertices[index], shell_vertices[index + 1],
+            )
+            face = bm.faces.new(face_vertices)
+            face.material_index = MAT_INDEX_BONE
+            face.tag = True
+            uv_layer = bm.loops.layers.uv.verify()
+            for loop in face.loops:
+                loop[uv_layer].uv = Vector((loop.vert.co.x, loop.vert.co.y))
+            faces.append(face)
+    faces.extend(create_cylinder(
+        bm, radius=0.10 * scale, height=0.12 * scale, segments=12,
+        location=(shell_x, shell_y, 0.26 * scale),
+        mat_index=MAT_INDEX_SILVER,
+    ))
+
     transform_faces(faces, _place(x, y, z_ground, ang))
     return faces
 
