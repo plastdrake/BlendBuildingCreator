@@ -516,7 +516,8 @@ def test_dungeon_kit():
         'DUNGEON_STAIR', 'DUNGEON_PILLAR', 'DUNGEON_WALL_PANEL',
         'DUNGEON_HAJFIN_WALL', 'DUNGEON_HAJFIN_ARCH_WALL',
         'DUNGEON_HAJFIN_DOOR_WALL', 'DUNGEON_HAJFIN_WINDOW_WALL',
-        'DUNGEON_PLATFORM', 'DUNGEON_WALKWAY', 'DUNGEON_FISH_RACK',
+        'DUNGEON_PLATFORM', 'DUNGEON_TIMBER_PLATFORM',
+        'DUNGEON_WALKWAY', 'DUNGEON_FISH_RACK',
         'DUNGEON_HARPOON_RACK', 'DUNGEON_ARCHWAY', 'DUNGEON_DOORWAY',
         'DUNGEON_BRAZIER', 'DUNGEON_CAGE', 'DUNGEON_CELL_GATE',
         'DUNGEON_PIT_GRATE', 'DUNGEON_SPIKE_TRAP', 'DUNGEON_CHAIN_COIL',
@@ -600,6 +601,7 @@ def test_dungeon_kit():
             if spec.key in {
                 'DUNGEON_WALL_PANEL', 'DUNGEON_HAJFIN_ARCH_WALL',
                 'DUNGEON_HAJFIN_WINDOW_WALL', 'DUNGEON_PLATFORM',
+                'DUNGEON_TIMBER_PLATFORM',
                 'DUNGEON_PIT_GRATE', 'DUNGEON_SPIKE_TRAP',
                 'DUNGEON_WHALE_SKULL_GATE',
             }:
@@ -649,6 +651,26 @@ def test_dungeon_kit():
                     face.material_index == MAT_INDEX_DUNGEON_FLOOR
                     for face in top_faces
                 ), "The platform should have one floor-material top surface"
+            if spec.key == 'DUNGEON_TIMBER_PLATFORM':
+                assert MAT_INDEX_DUNGEON_BEAM in {
+                    face.material_index for face in new_faces
+                }
+                assert MAT_INDEX_IRON in {
+                    face.material_index for face in new_faces
+                }, "The timber platform should have visible iron corner fittings"
+                top_planks = [
+                    face for face in new_faces
+                    if face.material_index == MAT_INDEX_DUNGEON_BEAM
+                    and face.normal.z > 0.99
+                    and abs(face.calc_center_median().z - 0.72) < 1e-5
+                ]
+                assert len(top_planks) == 9, (
+                    "The timber platform should have nine distinct deck planks"
+                )
+            if spec.key == 'DUNGEON_PILLAR':
+                assert MAT_INDEX_ROPE in {
+                    face.material_index for face in new_faces
+                }, "The coursed Hajfin pillar should have rope lashings"
             if spec.key == 'DUNGEON_STAIR':
                 stair_verts = [
                     vert.co for face in new_faces for vert in face.verts

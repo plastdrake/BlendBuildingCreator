@@ -14,6 +14,7 @@ from ..materials import (
     MAT_INDEX_DRIFTWOOD,
     MAT_INDEX_GOLD,
     MAT_INDEX_IRON,
+    MAT_INDEX_ROPE,
 )
 from ..mesh_utils import (
     create_beveled_box,
@@ -85,21 +86,39 @@ def build_dungeon_stair(bm, x, y, z_ground=0.0, ang=0.0,
 
 def build_dungeon_pillar(bm, x, y, z_ground=0.0, ang=0.0,
                          height=3.2, radius=0.30):
-    """Textured stone column with a restrained base and capital."""
+    """Chunky coursed-stone column with rope lashings and broad capstones."""
     faces = []
-    shaft_h = max(0.8, height - 0.36)
-    faces.extend(create_cylinder(
-        bm, radius=radius, height=shaft_h, segments=16,
-        location=(0.0, 0.0, 0.18 + shaft_h * 0.5),
-        mat_index=MAT_INDEX_DUNGEON_WALL,
-    ))
-    for z, ring_radius, ring_height in (
-        (0.09, radius * 1.24, 0.18),
-        (height - 0.09, radius * 1.30, 0.18),
-    ):
-        faces.extend(create_cylinder(
-            bm, radius=ring_radius, height=ring_height, segments=16,
-            location=(0.0, 0.0, z), mat_index=MAT_INDEX_DUNGEON_WALL,
+    footprint = max(0.72, radius * 2.7)
+    cap_height = min(0.24, height * 0.12)
+    for z in (cap_height * 0.5, height - cap_height * 0.5):
+        faces.extend(_box(
+            bm, (footprint + 0.16, footprint + 0.16, cap_height),
+            (0.0, 0.0, z), MAT_INDEX_DUNGEON_WALL, 0.035,
+        ))
+
+    course_count = max(3, int((height - cap_height * 2.0) / 0.40))
+    course_height = (height - cap_height * 2.0) / course_count
+    stone_depth = footprint * 0.24
+    for course in range(course_count):
+        z = cap_height + (course + 0.5) * course_height
+        inset = 0.018 if course % 2 else 0.0
+        for side in (-1.0, 1.0):
+            faces.extend(_box(
+                bm, (footprint - inset, stone_depth, course_height - 0.025),
+                (0.0, side * (footprint - stone_depth) * 0.5, z),
+                MAT_INDEX_DUNGEON_WALL, 0.025,
+            ))
+            faces.extend(_box(
+                bm, (stone_depth, footprint - inset, course_height - 0.025),
+                (side * (footprint - stone_depth) * 0.5, 0.0, z),
+                MAT_INDEX_DUNGEON_WALL, 0.025,
+            ))
+
+    for z in (height * 0.42, height * 0.48):
+        faces.extend(create_torus_ring(
+            bm, location=(0.0, 0.0, z), major_radius=footprint * 0.57,
+            minor_radius=0.025, major_segments=20, minor_segments=6,
+            mat_index=MAT_INDEX_ROPE,
         ))
     transform_faces(faces, _place(x, y, z_ground, ang))
     return faces
@@ -148,9 +167,9 @@ def _wall_panel_rect(bm, x0, x1, z0, z1, thickness, y=0.0):
 def _add_hajfin_wall_frame(bm, width, height, thickness,
                             opening_width=None, bottom_open=False):
     faces = []
-    frame_depth = 0.09
+    frame_depth = 0.14
     frame_y = -thickness * 0.5 - frame_depth * 0.5 - 0.008
-    post_width = 0.18
+    post_width = 0.22
     x_edge = width * 0.5 - post_width * 0.5
     post_height = height - 0.36
     rail_width = width - post_width * 2.0
@@ -164,6 +183,36 @@ def _add_hajfin_wall_frame(bm, width, height, thickness,
         bm, (rail_width, frame_depth, 0.18),
         (0.0, frame_y, height - 0.10), long_axis=0, bevel_amount=0.006,
     ))
+
+    plate_y = frame_y - frame_depth * 0.5 - 0.018
+    for side in (-1.0, 1.0):
+        post_x = side * x_edge
+        for z in (0.22, height - 0.22):
+            faces.extend(_box(
+                bm, (post_width + 0.10, 0.035, 0.12),
+                (post_x, plate_y, z), MAT_INDEX_IRON, 0.008,
+            ))
+            for rivet_side in (-1.0, 1.0):
+                faces.extend(create_cylinder(
+                    bm, radius=0.027, height=0.035, segments=8,
+                    location=(post_x + rivet_side * 0.075,
+                              plate_y - 0.022, z),
+                    rotation=(math.pi * 0.5, 0.0, 0.0),
+                    mat_index=MAT_INDEX_IRON,
+                ))
+
+    if not bottom_open and opening_width is None:
+        for side in (-1.0, 1.0):
+            for wrap in (-0.035, 0.035):
+                faces.extend(create_torus_ring(
+                    bm,
+                    location=(side * x_edge, 0.0, height * 0.53 + wrap),
+                    major_radius=post_width * 0.72,
+                    minor_radius=0.024,
+                    major_segments=16,
+                    minor_segments=6,
+                    mat_index=MAT_INDEX_ROPE,
+                ))
 
     if bottom_open and opening_width is not None:
         side_span = width * 0.5 - post_width - opening_width * 0.5
@@ -179,6 +228,64 @@ def _add_hajfin_wall_frame(bm, width, height, thickness,
             bm, (rail_width, frame_depth, 0.18),
             (0.0, frame_y, 0.09), long_axis=0, bevel_amount=0.006,
         ))
+    return faces
+
+
+def build_dungeon_timber_platform(bm, x, y, z_ground=0.0, ang=0.0,
+                                  width=3.0, depth=2.4, height=0.72,
+                                  plank_count=9):
+    """Raised Hajfin timber deck with separated planks and iron-fastened legs."""
+    faces = []
+    height = max(0.42, height)
+    leg_size = 0.22
+    deck_thickness = 0.14
+    support_height = height - deck_thickness
+    leg_x = width * 0.5 - leg_size * 0.5
+    leg_y = depth * 0.5 - leg_size * 0.5
+
+    for side_x in (-1.0, 1.0):
+        for side_y in (-1.0, 1.0):
+            px, py = side_x * leg_x, side_y * leg_y
+            faces.extend(_beam(
+                bm, (leg_size, leg_size, support_height),
+                (px, py, support_height * 0.5), long_axis=2,
+            ))
+            plate_y = py + side_y * (leg_size * 0.5 + 0.025)
+            faces.extend(_box(
+                bm, (leg_size + 0.08, 0.035, 0.14),
+                (px, plate_y, support_height - 0.12),
+                MAT_INDEX_IRON, 0.008,
+            ))
+            for rivet_side in (-1.0, 1.0):
+                faces.extend(create_cylinder(
+                    bm, radius=0.025, height=0.035, segments=8,
+                    location=(px + rivet_side * 0.065,
+                              plate_y + side_y * 0.04,
+                              support_height - 0.12),
+                    rotation=(math.pi * 0.5, 0.0, 0.0),
+                    mat_index=MAT_INDEX_IRON,
+                ))
+
+    for side_y in (-1.0, 1.0):
+        py = side_y * leg_y
+        faces.extend(_beam(
+            bm, (width, leg_size, 0.18),
+            (0.0, py, support_height - 0.08), long_axis=0,
+        ))
+
+    plank_count = max(4, int(plank_count))
+    gap = min(0.025, depth / (plank_count * 12.0))
+    plank_depth = (depth - gap * (plank_count - 1)) / plank_count
+    for index in range(plank_count):
+        plank_y = -depth * 0.5 + plank_depth * 0.5 + index * (plank_depth + gap)
+        faces.extend(timber_box(
+            bm, size=(width - 0.08, plank_depth, deck_thickness),
+            location=(0.0, plank_y, height - deck_thickness * 0.5),
+            mat_index=MAT_INDEX_DUNGEON_BEAM,
+            bevel_amount=0.012, long_axis=0,
+        ))
+
+    transform_faces(faces, _place(x, y, z_ground, ang))
     return faces
 
 
